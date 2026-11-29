@@ -1,6 +1,7 @@
 // Shared by app/api/generate-wellness/route.ts (the wizard) and the admin lead builder.
 // Moved out of the route unchanged so both run the same prompt and merge.
 import { AiClient, aiKey } from '@/lib/ai-client'
+import { withBuildRules } from '@/lib/build-rules'
 import { logAiUsage, getUserIdSafe } from '@/lib/ai-usage'
 import { ARABIC_OUTPUT_DIRECTIVE } from '@/lib/ai-locale'
 import { AI_MODEL, AI_MAX_TOKENS } from '@/lib/ai'
@@ -391,7 +392,8 @@ export function buildFallbackContent(input: WellnessInput): WellnessContent {
   return mergeIntoContent(input, {})
 }
 
-export const SYSTEM_PROMPT = 'You are a senior copywriter who writes websites for small wellness and beauty businesses in the Arab world: massage centers, salons, clinics, studios. Your copy sounds like a real person who knows the trade, specific and warm, never generic or flowery. Always return strict JSON only.\n\n' + ARABIC_OUTPUT_DIRECTIVE
+// The build rules first (lib/build-rules.ts): every build step follows them, from one cached copy.
+export const SYSTEM_PROMPT = withBuildRules('You are a senior copywriter who writes websites for small wellness and beauty businesses in the Arab world: massage centers, salons, clinics, studios. Your copy sounds like a real person who knows the trade, specific and warm, never generic or flowery. Always return strict JSON only.\n\n' + ARABIC_OUTPUT_DIRECTIVE)
 export const TEMPERATURE = 0.72
 
 /** The route's AI step, for server callers that already hold a valid input. */

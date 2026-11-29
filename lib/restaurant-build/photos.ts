@@ -47,7 +47,8 @@ export async function cleanPhotos(raw: RawPhoto[], max = 25): Promise<Pic[]> {
       if (Math.min(w, h) < (r.logoHint ? 150 : 400)) continue
       const hash = await dhash(jpeg)
       const dup = out.findIndex((p) => hamming(p.hash, hash) <= 6)
-      if (dup >= 0) { if (w * h > out[dup].w * out[dup].h) out[dup] = { ...r, w, h, hash, jpeg }; continue }
+      // The same photo twice: keep the larger copy, and remember the owner put it up if either copy says so.
+      if (dup >= 0) { const owner = r.owner || out[dup].owner; if (w * h > out[dup].w * out[dup].h) out[dup] = { ...r, w, h, hash, jpeg }; out[dup].owner = owner; continue }
       out.push({ ...r, w, h, hash, jpeg })
     } catch { /* unreadable: dropped */ }
   }
@@ -86,7 +87,14 @@ const PLACE: Partial<Record<Niche, { what: string; want: string; work: string; w
   },
 }
 
-/** The visitor's eye on a contact sheet of the place's photos, for one kind of place. */
+/**
+ * The photographer's and the visitor's eye on a contact sheet of the place's
+ * photos, for one kind of place (Anas, 2026-11-29: «اعتبر ان انت انسان
+ * بروفيشنال فاهم في التصوير ... واختار الصور»). It also casts the photos:
+ * which one opens the home page, which one tells the story, which ones make
+ * the gallery. Callers send the build rules (lib/build-rules.ts) as the
+ * system prompt in front of it.
+ */
 export function judgePrompt(niche: Niche = 'restaurant'): string {
   const k = niche === 'restaurant' ? null : KIND[niche]
   const p = PLACE[niche] ?? {
@@ -94,11 +102,11 @@ export function judgePrompt(niche: Niche = 'restaurant'): string {
     workEg: ' A close-up of finished work is kind "food".', hero: 'shows the place itself (the room, the equipment or the front) and makes you want to go',
     dish: 'for "food" (finished work) only, what it is in short Arabic when plain; otherwise "".',
   }
-  return `You are a first-time visitor deciding whether to go to this ${p.what}, looking at the photos it would show on its website. The sheet shows numbered photos (yellow number, top-left of each).
+  return `You are a professional photographer choosing the photos for the website of this ${p.what}, and at the same time a first-time visitor deciding whether to go. The sheet shows numbered photos (yellow number, top-left of each).
 
 For EVERY number return one entry:
 - kind: ${niche === 'restaurant' ? 'food | drink' : p.work} | interior | exterior | logo | menu | people | other. "menu" = a printed menu or price board you could read. "logo" = the brand mark, sign or profile badge.${p.workEg}
-- quality 1-10: does it look professional? light, sharpness, framing, no clutter. A phone snapshot in bad light is 3-4; a clean, bright, well-framed shot is 8+.
+- quality 1-10, judged as a professional photographer: sharp focus on the subject (no motion blur); good exposure (no blown-out highlights, no muddy shadows); natural, even light (no harsh flash, no yellow or green cast); a clean composition (the subject fills the frame, straight horizon and verticals, nothing cut off, no clutter, no fingers, bags or tissues in shot); a clean background. A phone snapshot in bad light is 3-4; a clean, bright, well-framed shot is 8; a professional shoot is 9-10.
 - appetite 1-10: as a visitor, does this photo make me ${p.want}?
 - people: "none"; "far" (small figures or backs, no recognisable face); "faces" (a recognisable face of a guest or staff); "women" (any woman or girl visible, at any size, with or without hijab).
 - tattoo: true if any tattoo is visible.
@@ -107,13 +115,15 @@ For EVERY number return one entry:
 - dish: ${p.dish}
 - alt: 3-8 Arabic words describing the photo.
 
-Also return:
-- hero: the number of the single best photo for the big header image of the home page: a real photograph (never cgi), wide, atmospheric, professional, no text, no recognisable faces, ${p.hero}. 0 if none is good enough.
+Then cast the website, using only photos that are real (never cgi), with no text over them, no recognisable faces, no women and no tattoos:
+- hero: the number of the single best photo for the big header image of the home page: wide, atmospheric, professional, ${p.hero}. 0 if none is good enough.
+- story: the number of the best photo for the «من نحن» (about us) section: the inside of the place, its front, or hands at work; a real photo of THIS place, never the hero. 0 if none.
+- gallery: up to 8 numbers for the gallery, best first, chosen for variety the way a photographer edits a set: the room, the dishes or the work, the details, the front; never two photos that look alike, never the hero or the story, nothing below quality 6.
 - identity: up to 3 hex colours that are THIS place's own colours as seen in its logo, sign, walls, furniture or uniforms${niche === 'restaurant' ? ' (not the colour of the food)' : ''}. The first is the main one.
 - identity_from: the photo numbers you took them from.
 - mood: "dark" if the place feels like a night, warm-lit, luxurious or heritage room; "light" if it feels bright, daytime, fresh or casual.
 
-Return strict JSON: { "photos": [ { "n": 1, "kind": "", "quality": 0, "appetite": 0, "people": "none", "tattoo": false, "text": false, "cgi": false, "dish": "", "alt": "" } ], "hero": 0, "identity": ["#000000"], "identity_from": [1], "mood": "dark" }`
+Return strict JSON: { "photos": [ { "n": 1, "kind": "", "quality": 0, "appetite": 0, "people": "none", "tattoo": false, "text": false, "cgi": false, "dish": "", "alt": "" } ], "hero": 0, "story": 0, "gallery": [0], "identity": ["#000000"], "identity_from": [1], "mood": "dark" }`
 }
 
 export const JUDGE_PROMPT = judgePrompt('restaurant')
@@ -154,9 +164,17 @@ export type Picks = {
 
 const score = (j: Judged) => j.v.quality * 0.55 + j.v.appetite * 0.45
 const wide = (j: Judged) => j.w >= j.h * 1.1 && j.w >= 900
+const MAX_GALLERY = 8
+const GALLERY_FILL = 6
+const MAX_DISHES = 6
 
-/** Who goes where. Spreads photos so the same picture is never shown twice on one page. */
-export function choose(js: Judged[], aiHero: number): Picks {
+/**
+ * Who goes where, the way a photographer edits a set: the strongest wide
+ * photo opens the page, the place itself tells the story, the gallery is
+ * varied and never shows the same picture twice. The judge's own casting
+ * (hero, story, gallery) leads; the scores fill what it left.
+ */
+export function choose(js: Judged[], aiHero: number, aiStory = 0, aiGallery: number[] = []): Picks {
   const good = js.filter((j) => j.ok)
   const scene = good.filter((j) => ['food', 'drink', 'interior', 'exterior'].includes(j.v.kind))
   const byScore = (a: Judged, b: Judged) => score(b) - score(a)
@@ -169,22 +187,45 @@ export function choose(js: Judged[], aiHero: number): Picks {
     : [...scene].filter(wide).sort(byScore).find((j) => score(j) >= 6.5)
     ?? [...scene].filter((j) => j.v.quality >= 6).sort(byScore).find((j) => score(j) >= 6.5)
   const used = new Set<string>(hero ? [hero.id] : [])
+  const alike = (j: Judged, list: Judged[]) => list.some((x) => hamming(x.hash, j.hash) <= 10)
   const dishes = scene.filter((j) => (j.v.kind === 'food' || j.v.kind === 'drink') && j.v.dish && j.v.appetite >= 6 && !used.has(j.id))
     .sort((a, b) => b.v.appetite - a.v.appetite)
     .filter((j, i, all) => all.findIndex((x) => x.v.dish === j.v.dish) === i)
-    .slice(0, 4)
+    .slice(0, MAX_DISHES)
   dishes.forEach((d) => used.add(d.id))
-  const story = scene.filter((j) => (j.v.kind === 'interior' || j.v.kind === 'exterior') && !used.has(j.id)).sort(byScore)[0]
+  // «من نحن»: the judge's pick, else the best room or front, else the best of
+  // the place's own photos. Never a stock picture while the place has its own
+  // (the paid run: «لبش» had 26 photos and its story showed a stock cutting board).
+  const room = (j: Judged) => j.v.kind === 'interior' || j.v.kind === 'exterior'
+  const aiStoryPick = scene.find((j) => j.v.n === aiStory && !used.has(j.id) && j.v.quality >= 6)
+  const story = aiStoryPick
+    ?? scene.filter((j) => room(j) && !used.has(j.id)).sort(byScore)[0]
+    ?? scene.filter((j) => !used.has(j.id) && j.v.quality >= 6).sort(byScore)[0]
   if (story) used.add(story.id)
-  const room = (j: Judged) => (j.v.kind === 'interior' || j.v.kind === 'exterior' ? 1 : 0)
-  let gallery = scene.filter((j) => !used.has(j.id) && score(j) >= 5.5)
-    .sort((a, b) => room(b) - room(a) || byScore(a, b)).slice(0, 7)
-  // Under three, the template tops the gallery up with stock rooms that are
-  // not this place. Fill it from the place's own photos first, the dish
-  // photos included: showing a real dish twice is better than a fake room.
-  if (gallery.length < 3) {
-    const more = scene.filter((j) => j.id !== hero?.id && !gallery.includes(j) && score(j) >= 4.5).sort(byScore)
-    gallery = [...gallery, ...more].slice(0, Math.max(3, gallery.length))
+  // The gallery: the judge's order first, then by score, at most four of one
+  // kind, and never a photo that looks like one already on the page (a burst
+  // of the same plate, the hero from a step to the side).
+  const gallery: Judged[] = []
+  const onPage = [hero, story, ...dishes].filter((x): x is Judged => !!x)
+  const kindCount = (k: string) => gallery.filter((g) => g.v.kind === k).length
+  const add = (j: Judged) => {
+    if (gallery.length >= MAX_GALLERY || used.has(j.id) || gallery.includes(j) || alike(j, [...onPage, ...gallery]) || kindCount(j.v.kind) >= 4) return
+    gallery.push(j)
+  }
+  for (const n of aiGallery) { const j = scene.find((x) => x.v.n === Number(n)); if (j && j.v.quality >= 6) add(j) }
+  for (const j of [...scene].filter((x) => score(x) >= 5.5).sort((a, b) => Number(room(b)) - Number(room(a)) || byScore(a, b))) add(j)
+  // A short gallery is filled from the place's own photos, the dish photos
+  // included, up to six: under three the template tops it up with stock rooms
+  // that are not this place, and a real dish shown twice beats a stranger's
+  // room («دار الشيباني»: 16 professional photos of its own, 10 of them dishes,
+  // and the gallery had 3).
+  if (gallery.length < GALLERY_FILL) {
+    const more = scene.filter((j) => j.id !== hero?.id && j.id !== story?.id && !gallery.includes(j) && score(j) >= 4.5)
+      .sort((a, b) => Number(room(b)) - Number(room(a)) || byScore(a, b))
+    for (const j of more) {
+      if (gallery.length >= GALLERY_FILL) break
+      if (!alike(j, [...gallery, ...[hero, story].filter((x): x is Judged => !!x)])) gallery.push(j)
+    }
   }
   // The wall sits on the home page under the dishes: their photos go last.
   const isDish = (j: Judged) => dishes.some((d) => d.id === j.id)

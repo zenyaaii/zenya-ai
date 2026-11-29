@@ -209,6 +209,17 @@
   "size": 10359
  },
  {
+  "p": "2-plans/2026-11-29-build-fixes-plan.md",
+  "group": "2-plans",
+  "sub": null,
+  "name": "2026-11-29-build-fixes-plan.md",
+  "date": "2026-11-29",
+  "ext": "md",
+  "kind": "build-fixes-plan",
+  "heading": "خطة إصلاح ما وجده التشغيل المدفوع",
+  "size": 15674
+ },
+ {
   "p": "2-plans/2026-12-plan.md",
   "group": "2-plans",
   "sub": null,

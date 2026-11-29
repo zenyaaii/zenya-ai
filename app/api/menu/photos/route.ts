@@ -1,17 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
-import { googleMenuPhotos } from '@/lib/restaurant-build/sources'
+import { googleOwnerPhotos } from '@/lib/restaurant-build/sources'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 180
 
 /**
- * POST /api/menu/photos { place_id } → { photos: string[] }
+ * POST /api/menu/photos { place_id } → { owner: { url, date? }[] }
  *
- * Every photo in the «Menu» tab of the place on Google Maps (the Places API
- * stops at 10 photos and has no menu tab). No AI: one Apify run. The wizard
- * then hands these to /api/menu/find, which reads them all.
+ * The photos the OWNER put on his place's Google Maps page, newest first: the
+ * first place the wizard looks for his menu (Anas, 2026-11-29), and often his
+ * best photos too («دار الشيباني»: 16 photos, 4 of them its menu). Visitors'
+ * photos are not listed: «لبش»'s Menu tab held the same menu shot 39 times
+ * and cost $0.63 to read. No AI: one Apify run, about $0.03 (the Places API
+ * stops at 10 photos and cannot tell the owner's from a visitor's). The
+ * wizard hands these to /api/menu/find.
  *
  * Signed in, or the public try page with `demo: true` (it only lists photos,
  * so it is safe to show; throttled harder by address).
@@ -36,14 +40,14 @@ export async function POST(req: NextRequest) {
   if (!user && !demo) return NextResponse.json({ error: 'sign_in' }, { status: 401 })
   const placeId = typeof body?.place_id === 'string' ? body.place_id.trim() : ''
   if (!/^[A-Za-z0-9_-]{10,200}$/.test(placeId)) return NextResponse.json({ error: 'bad_place' }, { status: 400 })
-  if (!(process.env.APIFY_TOKEN || process.env.apify_token)) return NextResponse.json({ photos: [], error: 'not_configured' })
+  if (!(process.env.APIFY_TOKEN || process.env.apify_token)) return NextResponse.json({ owner: [], error: 'not_configured' })
   const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown'
   if (throttled(user ? user.id : 'demo:' + ip, demo ? DEMO_PER_HOUR : MAX_PER_HOUR)) return NextResponse.json({ error: 'too_many' }, { status: 429 })
   try {
-    const photos = await googleMenuPhotos(placeId, 40)
-    return NextResponse.json({ photos })
+    const owner = await googleOwnerPhotos(placeId, 16)
+    return NextResponse.json({ owner })
   } catch (e) {
     console.error('[menu/photos]', e instanceof Error ? e.message : e)
-    return NextResponse.json({ photos: [], error: 'lookup_failed' })
+    return NextResponse.json({ owner: [], error: 'lookup_failed' })
   }
 }

@@ -23,6 +23,7 @@ import { ratingOf } from '@/lib/rating'
 import { useRouter } from "next/navigation"
 import { createClient } from "@/utils/supabase/client"
 import { RESTAURANT_PRESETS } from "@/utils/restaurant/presets"
+import { placeExample } from "@/lib/place-examples"
 import type { RestaurantColors } from "@/utils/restaurant/types"
 import { hoursFromGoogle, type BarberGoogle } from "@/utils/services/barber"
 import type { RestaurantInput, RestaurantTypeId } from "@/utils/restaurant/input"
@@ -114,8 +115,20 @@ type Form = {
   ig_captions: string[]
   /** The sources the menu was already looked for in («قلب المنيو» runs once per set). */
   menu_flip: string
-  /** Google's id for the place: its «Menu» tab on Maps holds every page of the menu. */
+  /** Google's id for the place: the photos its owner put on Maps are looked through for the menu. */
   place_id: string
+  /** The country Google placed it in (ISO code), for the examples in empty fields. */
+  country: string
+  /**
+   * The English half of a two-language Google name («دار الشيباني للمطاعم |
+   * Dar Al-Shaibani Restaurants»). Kept, not shown: the restaurant template
+   * has no place for a second name yet (the template sample decides one).
+   */
+  brand_latin: string
+  /** The photos he put on Google himself, copied to our storage when the menu search picked them for his site. */
+  owner_photos: string[]
+  /** He chose or uploaded a photo himself: the photographer's picks no longer replace his. */
+  photos_touched: boolean
 }
 
 function newId() {
@@ -181,7 +194,7 @@ function buildSampleForm(): Form {
     ],
     reviews_url: "",
     style_preset: "onyx",
-    instagram: "", ig_photos: [], google_photos: [], checked: false, scrape_issue: "", own_look: "", ig_captions: [], menu_flip: "", place_id: "",
+    instagram: "", ig_photos: [], google_photos: [], checked: false, scrape_issue: "", own_look: "", ig_captions: [], menu_flip: "", place_id: "", country: "", brand_latin: "", owner_photos: [], photos_touched: false,
   }
 }
 
@@ -197,7 +210,7 @@ const initialForm = (): Form => ({
   press_outlets: "",
   review_rating: "", review_count: "", reviews: [], reviews_url: "",
   style_preset: "onyx",
-  instagram: "", ig_photos: [], google_photos: [], checked: false, scrape_issue: "", own_look: "", ig_captions: [], menu_flip: "", place_id: "",
+  instagram: "", ig_photos: [], google_photos: [], checked: false, scrape_issue: "", own_look: "", ig_captions: [], menu_flip: "", place_id: "", country: "", brand_latin: "", owner_photos: [], photos_touched: false,
 })
 
 /** "17:30" → "5:30 م", the way the restaurant's hours are written. */
@@ -219,7 +232,10 @@ function restaurantHours(periods: NonNullable<BarberGoogle["periods"]>): Hour[] 
   })
 }
 
-type GoogleFound = BarberGoogle & { place_id?: string; name?: string; photos?: string[]; contact?: { phone?: string; address?: string; city?: string; area?: string } }
+/** The style presets with their Arabic names and words (the home page keeps the English ones). */
+const PRESETS_AR = RESTAURANT_PRESETS.map((p) => ({ ...p, name: p.ar.name, vibe: p.ar.vibe, description: p.ar.description }))
+
+type GoogleFound = BarberGoogle & { place_id?: string; name?: string; latin?: string; photos?: string[]; owner_photos?: string[]; contact?: { phone?: string; address?: string; city?: string; area?: string; country?: string } }
 
 /** «مثال» lines per kind of place: one tap takes it, then the owner edits it. */
 const EXAMPLES: Record<"restaurant" | "cafe" | "sweets", { story: string; chef: string; note: string; press: string }> = {
@@ -418,8 +434,12 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
       const next = [...prev[key]]
       if (url) next[idx] = url
       else next.splice(idx, 1)
-      return { ...prev, [key]: next.filter(Boolean) }
+      return { ...prev, [key]: next.filter(Boolean), photos_touched: true }
     })
+  }
+  /** A photo field he set himself. */
+  function setPhoto(key: "hero_image_url" | "accent_image_url" | "chef_photo_url", url: string) {
+    setForm((prev) => ({ ...prev, [key]: url, photos_touched: true }))
   }
 
   // ── Links first: read Google and Instagram, fill the questions ─────────
@@ -428,6 +448,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
   const mine = kind === "cafe" ? "مقهاك" : kind === "sweets" ? "محلك" : "مطعمك"
   const notThis = kind === "cafe" ? "ليس مقهى؟" : kind === "sweets" ? "ليس محل حلويات؟" : "ليس مطعمًا؟"
   const ex = EXAMPLES[kind === "cafe" || kind === "sweets" ? kind : "restaurant"]
+  // Examples in the empty fields from his own country: Riyadh for a place in Riyadh, not Beirut.
+  const pex = placeExample(form.country, form.phone)
 
   async function fetchGoogle() {
     if (!form.map_link.trim()) return
@@ -456,7 +478,10 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
         const fromGoogle: ReviewDraft[] = (found.reviews || []).map((r) => ({ id: newId(), name: r.name, text: r.text, rating: String(r.rating || 5), origin: "google", when: r.when }))
         return {
           ...p,
+          // The Arabic name is the site's name; the English half of a two-language name is kept beside it.
           brand_name: p.brand_name || found.name || "",
+          brand_latin: p.brand_latin || found.latin || "",
+          country: found.contact?.country || p.country,
           phone: p.phone || found.contact?.phone || "",
           address: p.address || found.contact?.address || "",
           city: p.city || found.contact?.city || "",
@@ -511,6 +536,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     picked: string[]
     items: number
     from?: "photos" | "captions" | "sample"
+    /** Where the pages were: the photos he put on Google, or his Instagram highlight. */
+    where?: "google" | "highlight"
     pending: ExtractedCategory[] | null
   }
   const NO_FLIP: Flip = { state: "idle", pages: [], captions: [], dishes: [], picked: [], items: 0, pending: null }
@@ -538,18 +565,21 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
         const cats = Array.isArray(a?.categories) ? a.categories : []
         j = { pages: cats.length ? [{ url: "/demo/menu-sample.jpg", clear: true, categories: cats }] : [], captions: [], dishes: [], photos: [] }
       } else {
-        // Every page in the place's Google «Menu» tab, then read them all.
-        let menuTab: { url: string; date?: string }[] = []
+        // Where his menu is looked for, in Anas's order (lib/restaurant-build/find-menu.ts):
+        // the photos he put on Google himself, then the highlight he named for it
+        // on Instagram. Neither has it: we ask him for photos of it.
+        let owner: { url: string; date?: string }[] = []
         const pid = formRef.current.place_id
         if (pid) {
           const t = await fetch("/api/menu/photos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ place_id: pid }) })
             .then((x) => (x.ok ? x.json() : null)).catch(() => null)
-          menuTab = Array.isArray(t?.photos) ? t.photos.filter((x: any) => x && typeof x.url === "string") : []
-          setFlipCount(menuTab.length)
+          owner = Array.isArray(t?.owner) ? t.owner.filter((x: any) => x && typeof x.url === "string") : []
+          setFlipCount(owner.length)
         }
+        const ig = igState === "ok" ? formRef.current.instagram.trim() : ""
         const r = await fetch("/api/menu/find", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ photos, menu_tab: menuTab, captions: formRef.current.ig_captions, cuisine: formRef.current.cuisine || undefined }),
+          body: JSON.stringify({ photos, owner, instagram: ig || undefined, captions: formRef.current.ig_captions, cuisine: formRef.current.cuisine || undefined }),
         })
         if (!r.ok) { setFlip({ ...NO_FLIP, state: "fail" }); return }
         j = await r.json().catch(() => null)
@@ -559,12 +589,29 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
       // 3D render, a poster) or that are the menu itself leave the photos we
       // picked for the site on our own; the owner can still add them back.
       const bad = new Set<string>((Array.isArray(j.photos) ? j.photos : []).filter((x: any) => x && (!x.ok || x.kind === "menu")).map((x: any) => String(x.url)))
+      const good = (u: unknown) => (typeof u === "string" && u && !bad.has(u) ? u : "")
+      const added: string[] = Array.isArray(j.added) ? j.added.filter((u: unknown) => typeof u === "string") : []
       setForm((p) => {
         let gallery = p.gallery_image_urls.filter((u) => !bad.has(u))
         let hero = p.hero_image_url
-        if (hero && bad.has(hero)) hero = typeof j.hero === "string" && !bad.has(j.hero) ? j.hero : gallery[0] || ""
-        gallery = gallery.filter((u) => u !== hero)
-        return { ...p, menu_flip: key, gallery_image_urls: gallery, hero_image_url: hero }
+        let story = p.accent_image_url
+        // He has not chosen his photos yet: the photographer's picks (photos.ts
+        // choose): the strongest photo up top, the place itself beside the
+        // story, a varied gallery. What he chose himself is never replaced.
+        if (!p.photos_touched) {
+          const picked = (Array.isArray(j.gallery) ? j.gallery : []).map(good).filter(Boolean) as string[]
+          if (picked.length >= 3) gallery = picked
+          // No photo good enough for the top: his own best one still beats a stock picture.
+          hero = good(j.hero) || (hero && !bad.has(hero) ? hero : "") || gallery[0] || ""
+          story = story || good(j.story)
+        }
+        if (hero && bad.has(hero)) hero = good(j.hero) || gallery[0] || ""
+        if (story === hero) story = p.accent_image_url === hero ? story : ""
+        gallery = gallery.filter((u) => u !== hero && u !== story).slice(0, 8)
+        return {
+          ...p, menu_flip: key, gallery_image_urls: gallery, hero_image_url: hero, accent_image_url: story,
+          owner_photos: Array.from(new Set([...p.owner_photos, ...added])),
+        }
       })
       const pages: Page[] = (Array.isArray(j.pages) ? j.pages : []).filter((x: any) => x && typeof x.url === "string" && Array.isArray(x.categories))
       const captions: ExtractedCategory[] = Array.isArray(j.captions) ? j.captions : []
@@ -575,6 +622,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
         // The clear pages start ticked; an unclear one only when he ticks it.
         picked: pages.filter((x) => x.clear).map((x) => x.url),
         from: demo ? "sample" : pages.length ? "photos" : "captions",
+        where: j.source === "google-owner" ? "google" : j.source === "instagram-highlight" ? "highlight" : undefined,
       })
     } catch {
       setFlip({ ...NO_FLIP, state: "fail" })
@@ -638,11 +686,16 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     story: form.story_brief.trim().length >= 10,
   }
 
-  // Every photo we found, Google first; the owner picks which ones show.
+  // Every photo his links gave us, Google first: what the menu search looks through.
   const foundPhotos = useMemo(() => {
     const all = [...form.google_photos, ...form.ig_photos]
     return all.filter((u, i) => all.indexOf(u) === i)
   }, [form.google_photos, form.ig_photos])
+  // What the photo step offers him: those, and the photos he put on Google himself that the search kept for his site.
+  const pickPhotos = useMemo(() => {
+    const all = [...form.owner_photos, ...foundPhotos]
+    return all.filter((u, i) => all.indexOf(u) === i)
+  }, [form.owner_photos, foundPhotos])
 
   // His own colours, measured from the photos he kept (hero first). The pixels
   // decide; no AI is called. Same endpoint as the other niches.
@@ -861,16 +914,19 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
   }
   if (igState === "ok" && form.ig_photos.length) readList.push({ what: `${form.ig_photos.length.toLocaleString("ar")} صور`, from: "من إنستغرام", where: "في خطوة «الصور»، اختر منها ما تريد" })
 
+  // Where the menu pages he is asked about were found.
+  const foundIn = flip.where === "google" ? "في صورك على جوجل" : flip.where === "highlight" ? "في قصصك المثبّتة على إنستغرام" : "بين صورك"
+
   const inGallery = (u: string) => form.gallery_image_urls.includes(u)
   function togglePhoto(u: string) {
     setForm((p) => {
-      if (p.gallery_image_urls.includes(u)) return { ...p, gallery_image_urls: p.gallery_image_urls.filter((x) => x !== u), hero_image_url: p.hero_image_url === u ? "" : p.hero_image_url }
-      if (p.hero_image_url === u) return { ...p, hero_image_url: "" }
-      return { ...p, gallery_image_urls: [...p.gallery_image_urls, u].slice(0, 8) }
+      if (p.gallery_image_urls.includes(u)) return { ...p, photos_touched: true, gallery_image_urls: p.gallery_image_urls.filter((x) => x !== u), hero_image_url: p.hero_image_url === u ? "" : p.hero_image_url }
+      if (p.hero_image_url === u) return { ...p, photos_touched: true, hero_image_url: "" }
+      return { ...p, photos_touched: true, gallery_image_urls: [...p.gallery_image_urls, u].slice(0, 8) }
     })
   }
   function makeHero(u: string) {
-    setForm((p) => ({ ...p, hero_image_url: u, gallery_image_urls: p.gallery_image_urls.filter((x) => x !== u) }))
+    setForm((p) => ({ ...p, photos_touched: true, hero_image_url: u, gallery_image_urls: p.gallery_image_urls.filter((x) => x !== u) }))
   }
 
   const steps: WizardStep[] = [
@@ -937,18 +993,18 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
                 <Input value={form.cuisine} onChange={(e) => update("cuisine", e.target.value)} placeholder="مأكولات شامية عصرية" />
               </Field>
               <Field label="المدينة" required>
-                <Input value={form.city} onChange={(e) => update("city", e.target.value)} placeholder="بيروت" />
+                <Input value={form.city} onChange={(e) => update("city", e.target.value)} placeholder={pex.city} />
               </Field>
               <Field label="الحي">
-                <Input value={form.neighborhood} onChange={(e) => update("neighborhood", e.target.value)} placeholder="الجميزة" />
+                <Input value={form.neighborhood} onChange={(e) => update("neighborhood", e.target.value)} placeholder={pex.area} />
               </Field>
               <Field label="العنوان الكامل" required wide>
-                <Input value={form.address} onChange={(e) => update("address", e.target.value)} placeholder="شارع غورو، الجميزة، بيروت" />
+                <Input value={form.address} onChange={(e) => update("address", e.target.value)} placeholder={`${pex.address}، ${pex.city}`} />
               </Field>
               <Field label="الهاتف" required>
-                <Input dir="ltr" inputMode="tel" value={form.phone} onChange={(e) => update("phone", e.target.value)} placeholder="+961 1 555 0140" />
+                <Input dir="ltr" inputMode="tel" value={form.phone} onChange={(e) => update("phone", e.target.value)} placeholder={pex.phone} />
               </Field>
-              <Field label="البريد الإلكتروني" required hint="تصلك عليه رسائل الحجز.">
+              <Field label="البريد الإلكتروني" required hint="تصلك عليه رسائل الحجز، ويظهر في موقعك ليراسلك الزوار.">
                 <Input type="email" dir="ltr" value={form.email} onChange={(e) => update("email", e.target.value)} placeholder="reservations@restaurant.com" />
               </Field>
             </Grid>
@@ -983,8 +1039,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
             <div className="rw-flip" role="status" aria-live="polite">
               <span className="rw-flip-book" aria-hidden><i /><i /><i /></span>
               <div>
-                <b>جاري قلب المنيو…</b>
-                <small>{tidying ? "نجمع الصفحات في قائمة واحدة ونحذف المكرر…" : reading ? "نقرأ روابطك أولًا…" : flipCount ? `وجدنا صفحات القائمة في جوجل (العدد: ${flipCount.toLocaleString("ar")}). نقرؤها كلها، وقد يأخذ هذا دقيقة…` : FLIP_PHASES[flipPhase]}</small>
+                <b>نبحث عن قائمتك…</b>
+                <small>{tidying ? "نجمع الصفحات في قائمة واحدة ونحذف المكرر…" : reading ? "نقرأ روابطك أولًا…" : flipCount ? `وجدنا الصور التي نشرتها على جوجل (العدد: ${flipCount.toLocaleString("ar")}). نبحث بينها عن قائمتك ونقرؤها، وقد يأخذ هذا دقيقة…` : FLIP_PHASES[flipPhase]}</small>
               </div>
             </div>
           ) : flip.state === "ask" ? (
@@ -996,8 +1052,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
                   : flip.from === "captions"
                     ? `قرأنا منها أصنافًا بأسعارها (العدد: ${itemsIn(flip.captions).toLocaleString("ar")}). إن كانت قائمتك فاملأ منها، وإلا فارفع صورة قائمتك تحت.`
                     : flip.pages.some((x) => x.clear)
-                      ? "وجدناها بين صورك. أبقِ الصور التي هي قائمتك فعلًا، ثم املأ منها. صورة غير واضحة؟ بدّلها بصورة أوضح ترفعها تحت."
-                      : "وجدناها بين صورك، لكنها غير واضحة كلها، فقد نخطئ في اسم أو سعر. الأفضل أن تبدلها بصورة أوضح ترفعها تحت."}
+                      ? `وجدناها ${foundIn}. أبقِ الصور التي هي قائمتك فعلًا، ثم املأ منها. صورة غير واضحة؟ بدّلها بصورة أوضح ترفعها تحت.`
+                      : `وجدناها ${foundIn}، لكنها غير واضحة كلها، فقد نخطئ في اسم أو سعر. الأفضل أن تبدلها بصورة أوضح ترفعها تحت.`}
               </p>
               {flip.from === "photos" && flip.pages.some((x) => x.date) ? (
                 <p className="rw-ask-p">رتّبناها من الأحدث. بعض الصور قد تكون لقائمة قديمة بأسعار قديمة: أبقِ صور قائمتك الحالية فقط.</p>
@@ -1056,17 +1112,17 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
             </Notice>
           ) : flip.state === "filled" ? (
             <Notice action={<button type="button" onClick={() => setFlip((f) => ({ ...f, state: "ask" }))}>اختر صورًا أخرى</button>}>
-              <strong>قلبنا المنيو.</strong> ملأنا الأصناف تحت (العدد: {flip.items.toLocaleString("ar")}). راجعها وعدّل ما يلزم.
+              <strong>وجدنا قائمتك.</strong> ملأنا الأصناف تحت (العدد: {flip.items.toLocaleString("ar")}). راجعها وعدّل ما يلزم.
             </Notice>
           ) : flip.state === "declined" ? (
             <Notice action={flip.pages.length || flip.captions.length ? <button type="button" onClick={() => setFlip((f) => ({ ...f, state: "ask" }))}>اعرض ما وجدناه مرة أخرى</button> : undefined}>
               ارفع صور قائمتك الأوضح هنا تحت فنقرؤها، أو اكتب الأصناف بنفسك.
             </Notice>
           ) : flip.state === "none" ? (
-            <Notice>لم نجد قائمتك بين صور روابطك. صوّرها وارفعها هنا فنقرؤها، أو اكتب الأصناف بنفسك.</Notice>
+            <Notice>لم نجد قائمتك في روابطك. صوّر كل صفحة من قائمتك وارفع الصور هنا تحت، فنقرؤها ونملأ الأصناف، ثم تكمل أنت وتصحّح ما يلزم.</Notice>
           ) : flip.state === "fail" ? (
             <Notice tone="bad" action={<button type="button" onClick={() => void flipMenu(flipKey(), foundPhotos.slice(0, 22))}>أعد المحاولة</button>}>
-              تعذّر قلب المنيو الآن. أعد المحاولة، أو ارفع صورة قائمتك، أو اكتب الأصناف.
+              تعذّر البحث عن قائمتك الآن. أعد المحاولة، أو ارفع صور قائمتك، أو اكتب الأصناف.
             </Notice>
           ) : null}
           <Block>
@@ -1114,7 +1170,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
                           <div className="zb-mi-f">
                             <div className="zb-mi-row">
                               <Input value={item.name} onChange={(e) => updateItem(cat.id, item.id, { name: e.target.value })} placeholder="اسم الصنف" aria-label={"اسم الصنف " + (ii + 1)} />
-                              <Input value={item.price} onChange={(e) => updateItem(cat.id, item.id, { price: e.target.value })} placeholder="$24" aria-label={"سعر الصنف " + (ii + 1)} dir="ltr" />
+                              <Input value={item.price} onChange={(e) => updateItem(cat.id, item.id, { price: e.target.value })} placeholder={pex.price} aria-label={"سعر الصنف " + (ii + 1)} dir="ltr" />
                               <Input value={item.badge} onChange={(e) => updateItem(cat.id, item.id, { badge: e.target.value })} placeholder="شارة" aria-label={"شارة الصنف " + (ii + 1)} />
                               {cat.items.length > 1 ? (
                                 <button type="button" className="zb-icon" aria-label={"حذف الصنف " + (ii + 1)} onClick={() => removeItem(cat.id, item.id)}>
@@ -1189,7 +1245,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
             <Hours hours={form.hours} onChange={(i, patch) => updateHour(i, patch as Partial<Hour>)} openPh="5:30 م" closePh="10:00 م" />
           </Block>
           <Field label="رقم هاتف للحجز (اختياري)" wide hint="يظهر كزر «اتصل للحجز» للزوّار على الباقة المجانية.">
-            <Input dir="ltr" value={form.booking} onChange={(e) => update("booking", e.target.value)} placeholder="+961 1 555 0140" />
+            <Input dir="ltr" value={form.booking} onChange={(e) => update("booking", e.target.value)} placeholder={pex.phone} />
           </Field>
           <Field label="ملاحظة الحجز (اختياري)" wide>
             <Textarea value={form.reservation_note} onChange={(e) => update("reservation_note", e.target.value)} placeholder="شرط أو تنبيه للضيف قبل الحجز" />
@@ -1201,15 +1257,15 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     {
       id: "visuals",
       title: "الصور",
-      sub: foundPhotos.length ? "هذه صورك من جوجل وإنستغرام. اضغط الصورة لتضعها في موقعك أو تبعدها، واختر صورة الواجهة، وأضف صورًا من عندك." : "ارفع صورك. بدون صور نضع صورًا خالية من الحقوق تناسب مكانك، وتستبدلها متى شئت.",
+      sub: pickPhotos.length ? "هذه صورك من جوجل وإنستغرام. اضغط الصورة لتضعها في موقعك أو تبعدها، واختر صورة الواجهة، وأضف صورًا من عندك." : "ارفع صورك. بدون صور نضع صورًا خالية من الحقوق تناسب مكانك، وتستبدلها متى شئت.",
       optional: true,
       complete: true,
       body: (
         <Grid>
-          {foundPhotos.length ? (
+          {pickPhotos.length ? (
             <Block title="صور وجدناها" hint="المحدّدة تظهر في موقعك. «الواجهة» هي الصورة الكبيرة أعلى الصفحة.">
               <div className="rw-pick">
-                {foundPhotos.map((u) => {
+                {pickPhotos.map((u) => {
                   const hero = form.hero_image_url === u
                   const on = hero || inGallery(u)
                   return (
@@ -1235,10 +1291,10 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
                 <p className="zb-note">
                   اترك أي خانة فارغة ونملؤها بصور خالية من الحقوق تناسب {typeLabel || "نوع مكانك"}. تستطيع استبدالها لاحقًا من المحرر.
                 </p>
-                <ImageUploadField label="الصورة الرئيسية" value={form.hero_image_url} onChange={(url) => update("hero_image_url", url)} aspect="wide" helper="الصورة الكبيرة أعلى صفحتك." />
+                <ImageUploadField label="الصورة الرئيسية" value={form.hero_image_url} onChange={(url) => setPhoto("hero_image_url", url)} aspect="wide" helper="الصورة الكبيرة أعلى صفحتك." />
                 <Uploads cols={2}>
-                  <ImageUploadField label="صورة الشيف" value={form.chef_photo_url} onChange={(url) => update("chef_photo_url", url)} aspect="square" />
-                  <ImageUploadField label="صورة مرافقة للقصة" value={form.accent_image_url} onChange={(url) => update("accent_image_url", url)} aspect="square" helper="تظهر بجانب قصة الشيف." />
+                  <ImageUploadField label="صورة الشيف" value={form.chef_photo_url} onChange={(url) => setPhoto("chef_photo_url", url)} aspect="square" />
+                  <ImageUploadField label="صورة مرافقة للقصة" value={form.accent_image_url} onChange={(url) => setPhoto("accent_image_url", url)} aspect="square" helper="تظهر بجانب قصة الشيف." />
                 </Uploads>
               </Block>
               <Block title="المعرض (حتى 8)">
@@ -1301,7 +1357,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
               </div>
             ) : null}
             {own ? <p className="zb-note" style={{ margin: "8px 0 14px" }}>أوّل لونين أخذناهما من صورك. أو اختر شكلًا جاهزًا:</p> : null}
-            <Presets presets={RESTAURANT_PRESETS} value={form.own_look ? "" : form.style_preset} onChange={(id) => { lookTouched.current = true; setForm((p) => ({ ...p, style_preset: id as Form["style_preset"], own_look: "" })) }} />
+            <Presets presets={PRESETS_AR} value={form.own_look ? "" : form.style_preset} onChange={(id) => { lookTouched.current = true; setForm((p) => ({ ...p, style_preset: id as Form["style_preset"], own_look: "" })) }} />
           </Block>
           <Block title="معاينة الألوان" hint="هكذا تبدو الألوان في موقعك. الموقع كاملًا يفتح بعد البناء.">
             <div className="rw-live" style={{ background: shownColors.background, color: shownColors.text, borderColor: shownColors.border }}>
@@ -1317,7 +1373,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
           <Review
             facts={[
               { label: "الحقول المطلوبة", value: `${required.filter(Boolean).length} من ${required.length}` },
-              { label: "الألوان", value: form.own_look ? `ألوان ${mine} · ${form.own_look === "night" ? "ليلي" : "نهاري"}` : RESTAURANT_PRESETS.find((p) => p.id === form.style_preset)?.name ?? "—" },
+              { label: "الألوان", value: form.own_look ? `ألوان ${mine} · ${form.own_look === "night" ? "ليلي" : "نهاري"}` : PRESETS_AR.find((p) => p.id === form.style_preset)?.name ?? "—" },
               { label: "نوع المكان", value: typeLabel ?? "—" },
               { label: "أصناف القائمة", value: counts.dropped ? `${counts.valid} (+${counts.dropped} ناقصة)` : counts.valid },
               { label: "أيام مفتوحة", value: `${form.hours.filter((h) => !h.closed).length} من 7` },

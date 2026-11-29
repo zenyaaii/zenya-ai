@@ -1,6 +1,7 @@
 // Shared by app/api/generate-restaurant/route.ts (the wizard) and the admin lead builder.
 // Moved out of the route unchanged so both run the same prompt and merge.
 import { AiClient, aiKey } from '@/lib/ai-client'
+import { withBuildRules } from '@/lib/build-rules'
 import { ARABIC_OUTPUT_DIRECTIVE } from '@/lib/ai-locale'
 import { AI_MODEL, AI_MAX_TOKENS } from '@/lib/ai'
 import { aiFailed, aiUnavailable } from '@/lib/ai-failure'
@@ -288,7 +289,11 @@ export function mergeIntoContent(input: RestaurantInput, ai: any): RestaurantCon
       : [...galleryUrls.map((u) => ({ url: u })), ...FALLBACK_GALLERY.slice(0, 6 - galleryUrls.length).map((u) => ({ url: u }))]
 
   const hero_image = input.visuals.hero_image_url || FALLBACK_HERO_IMAGES[0]
-  const accent_image = input.visuals.accent_image_url || FALLBACK_ACCENT_IMAGE
+  // «من نحن» shows the place's own photo: the one chosen for it, else one of
+  // its own gallery photos. Stock only when it has none: «لبش» had 26 photos
+  // of its own and its story showed a stranger's cutting board (paid run, 29 Nov).
+  const ownStory = galleryUrls.find((u) => u && u !== input.visuals.hero_image_url)
+  const accent_image = input.visuals.accent_image_url || ownStory || FALLBACK_ACCENT_IMAGE
   // The chef's own photo or none — a stock face would be passed off as them.
   const chef_photo = input.visuals.chef_photo_url || undefined
 
@@ -421,7 +426,8 @@ export function buildFallbackContent(input: RestaurantInput): RestaurantContent 
   return mergeIntoContent(input, {})
 }
 
-export const SYSTEM_PROMPT = 'You are a senior restaurant copywriter and food critic. You write quiet, sensory, editorial copy for fine-dining and elevated-casual restaurants. You always return strict JSON in the exact shape requested.\n\n' + ARABIC_OUTPUT_DIRECTIVE
+// The build rules first (lib/build-rules.ts): every build step follows them, from one cached copy.
+export const SYSTEM_PROMPT = withBuildRules('You are a senior restaurant copywriter and food critic. You write quiet, sensory, editorial copy for fine-dining and elevated-casual restaurants. You always return strict JSON in the exact shape requested.\n\n' + ARABIC_OUTPUT_DIRECTIVE)
 export const TEMPERATURE = 0.65
 
 /** The route's AI step, for server callers that already hold a valid input. */

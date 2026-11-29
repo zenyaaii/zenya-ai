@@ -1,25 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { createHash } from 'crypto'
 import { AiClient, aiKey } from '@/lib/ai-client'
 import { createClient } from '@/utils/supabase/server'
+import { serviceClient } from '@/lib/handover'
 import { findMenu } from '@/lib/restaurant-build/find-menu'
+import type { Pic } from '@/lib/restaurant-build/photos'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
 /**
- * POST /api/menu/find — «جاري قلب المنيو».
+ * POST /api/menu/find — «نبحث عن قائمتك».
  *
  * The restaurant wizard calls this once, the first time the owner lands on
- * the menu step, with the photos its links already gave it (Google, and
- * Instagram when it was read) and the Instagram captions. It finds the menu
- * among them, reads it, and answers in the wizard's own menu shape; see
- * lib/restaurant-build/find-menu.ts for the rules.
+ * the menu step, with the photos its links already gave it (Google's 10 and
+ * his Instagram posts, in our storage), the photos he put on Google himself
+ * (/api/menu/photos), his Instagram account and his captions. It looks at
+ * every photo once, as a photographer and a visitor would, finds and reads
+ * his menu in Anas's order (his Google photos, then his Instagram highlight;
+ * else the wizard asks him for photos of it), and picks the site's photos;
+ * see lib/restaurant-build/find-menu.ts.
  *
- * Signed in only: it costs one look at a contact sheet plus one read per
- * menu page (up to 40: the whole menu, Anas 2026-11-14). Only photos already copied to our own storage are fetched, so this
- * is never a door to fetch any address. The public demo reads its bundled
- * sample through /api/analyze-menu instead.
+ * Signed in only: it costs one look at a contact sheet plus one read per menu
+ * page, at most MAX_MENU_PAGES (6). Only our own storage and Google's image
+ * host are fetched, so this is never a door to fetch any address. The public
+ * demo reads its bundled sample through /api/analyze-menu instead.
  */
 
 const MAX_PER_HOUR = 6
@@ -49,21 +55,36 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'sign_in' }, { status: 401 })
 
   const photos: string[] = (Array.isArray(body?.photos) ? body.photos : []).filter(ours)
-  // The place's Google «Menu» tab, as /api/menu/photos listed it: Google's image host only.
-  const menuTab: { url: string; date?: string }[] = (Array.isArray(body?.menu_tab) ? body.menu_tab : [])
+  // The owner's own photos on Google, as /api/menu/photos listed them: Google's image host only.
+  const owner: { url: string; date?: string }[] = (Array.isArray(body?.owner) ? body.owner : [])
     .map((x: any) => (typeof x === 'string' ? { url: x } : { url: String(x?.url || ''), date: typeof x?.date === 'string' ? x.date.slice(0, 10) : undefined }))
-    .filter((x: { url: string }) => /^https:\/\/[a-z0-9.-]*(googleusercontent|ggpht)\.com\//i.test(x.url))
-    .slice(0, 40)
+    .filter((x: { url: string }) => /^https:\/\/[a-z0-9.-]*(googleusercontent|ggpht|gstatic)\.com\//i.test(x.url))
+    .slice(0, 16)
+  // His Instagram account, a handle or a profile link: Apify reads its highlights, we never fetch it.
+  const ig = typeof body?.instagram === 'string' ? body.instagram.trim().slice(0, 200) : ''
+  const instagram = /^https?:\/\/(www\.)?instagram\.com\/[A-Za-z0-9._]{2,30}\/?(\?.*)?$/i.test(ig) || /^@?[A-Za-z0-9._]{2,30}$/.test(ig) ? ig : undefined
   const captions: string[] = (Array.isArray(body?.captions) ? body.captions : []).filter((c: unknown) => typeof c === 'string').slice(0, 12)
   const cuisine = typeof body?.cuisine === 'string' && body.cuisine.trim() ? body.cuisine.trim().slice(0, 60) : undefined
-  if (!photos.length && !menuTab.length && !captions.length) return NextResponse.json({ pages: [], captions: [], dishes: [], photos: [] })
+  if (!photos.length && !owner.length && !instagram && !captions.length) {
+    return NextResponse.json({ pages: [], source: 'none', captions: [], dishes: [], photos: [], gallery: [], added: [] })
+  }
 
   const apiKey = aiKey()
   if (!apiKey) return NextResponse.json({ error: 'no_api_key' }, { status: 503 })
   if (throttled(user.id)) return NextResponse.json({ error: 'too_many' }, { status: 429 })
 
   try {
-    const found = await findMenu(new AiClient({ apiKey }), { photos, menuTab, captions, cuisine, userId: user.id })
+    // Our copy of a photo the site or the wizard will show: his Google photos
+    // (a site never points at Google) and his highlight's menu pages (their
+    // Instagram addresses expire within hours).
+    const sb = serviceClient().storage.from('theme-uploads')
+    const keep = async (p: Pic): Promise<string | null> => {
+      const name = createHash('sha1').update(p.url).digest('hex').slice(0, 24)
+      const path = p.src === 'instagram' ? `owners/${user.id}/instagram/menu-${name}.jpg` : `owners/${user.id}/google-owner/${name}.jpg`
+      const { error } = await sb.upload(path, p.jpeg, { contentType: 'image/jpeg', upsert: true, cacheControl: '31536000' })
+      return error ? null : sb.getPublicUrl(path).data.publicUrl
+    }
+    const found = await findMenu(new AiClient({ apiKey }), { photos, owner, instagram, captions, cuisine, userId: user.id, keep })
     return NextResponse.json(found)
   } catch (e) {
     console.error('[menu/find]', e instanceof Error ? e.message : e)

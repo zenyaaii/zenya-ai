@@ -15,6 +15,8 @@ import { barberInputSchema, buildBarberContent } from '@/utils/services/barber'
 import { KIND, isLiveKind, kindOfLead, type NicheKind } from '@/utils/services/kinds'
 import { looksFromIdentity } from '@/lib/niche-photo-looks'
 import { downSince, googleOutage, missingKey, noteDown, noteUp, OutageError, type Outage } from '@/lib/service-health'
+import { withBuildRules } from '@/lib/build-rules'
+import { rankReviews, splitName, tidyGoogle } from '@/lib/google-tidy'
 
 /**
  * «اعمل الموقع» for one lead, server side: Google facts → the owner's side of
@@ -82,13 +84,41 @@ async function googleOf(placeId: string): Promise<Google> {
     hoursText: d.regularOpeningHours?.weekdayDescriptions ?? [],
     periods: d.regularOpeningHours?.periods ?? [],
     reviews: (d.reviews ?? []).map((x: any) => ({
-      stars: x.rating, text: (x.text?.text ?? x.originalText?.text ?? '').trim(),
+      stars: x.rating, text: (x.originalText?.text ?? x.text?.text ?? '').trim(),
       who: x.authorAttribution?.displayName ?? '', when: x.relativePublishTimeDescription ?? '',
     })),
   }
 }
-/** Real reviews, word for word: 4–5 stars, text that fits the wizard. Restaurants show all Google gives (5). */
-const pickReviews = (g: Google, n = 3) => g.reviews.filter((r) => r.stars >= 4 && r.text.length >= 2 && r.text.length <= 600 && r.who).slice(0, n)
+/**
+ * Real reviews, word for word, the way the wizard picks them (build rule 5):
+ * four or five stars, at least four words, Arabic first, and an account
+ * handle never shown as a person's name. Restaurants show all Google gives (5).
+ */
+const pickReviews = (g: Google, n = 3) => rankReviews(g.reviews.map((r) => ({ name: r.who, rating: r.stars, text: r.text, when: r.when })), n)
+  .map((r) => ({ who: r.name, stars: r.rating, text: r.text, when: r.when || '' }))
+
+/**
+ * The lead's address, city and district tidied the way the wizard tidies
+ * Google's (lib/google-tidy.ts): no flat or office numbers, no plus codes, no
+ * city twice, Latin place names written in Arabic. The name stays as Google
+ * wrote it; the facts prompt shows its Arabic and English halves apart.
+ */
+async function tidyLead<L extends Lead>(lead: L): Promise<L> {
+  const t = await tidyGoogle({
+    name: lead.name, address: lead.address ?? undefined, city: clean(lead.city), area: clean(lead.area), country: lead.country ?? undefined,
+  }, { userId: null }).catch(() => null)
+  if (!t) return lead
+  return { ...lead, address: t.address || null, city: t.city || lead.city, area: t.area || null }
+}
+
+/** The site's name: the Arabic one when Google glued two together (build rule 2). */
+const siteName = (answer: string, lead: Lead) => splitName(answer).name || splitName(lead.name).name || str(lead.name.replace(/\([^)]*\)/g, ''), 80)
+
+/** The two halves of a two-language Google name, for the facts. */
+function nameLine(lead: Lead): string {
+  const { name, latin } = splitName(lead.name)
+  return name && latin ? `\nThe same name in two languages: Arabic «${name}», English «${latin}»` : ''
+}
 
 // ── AI: the owner's side of the wizard, from facts only ───────────────────
 async function askJson(prompt: string, system: string, temperature = 0.4): Promise<any> {
@@ -96,7 +126,7 @@ async function askJson(prompt: string, system: string, temperature = 0.4): Promi
   if (!apiKey) throw new BuildError('facts', 'ANTHROPIC_API_KEY missing')
   const res = await new AiClient({ apiKey }).chat.completions.create({
     model: AI_MODEL, temperature, response_format: { type: 'json_object' },
-    messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
+    messages: [{ role: 'system', content: withBuildRules(system) }, { role: 'user', content: prompt }],
   })
   await logAiUsage({ operation: 'lead-build-facts', userId: null, model: AI_MODEL }, res.usage)
   return JSON.parse(res.choices?.[0]?.message?.content || '{}')
@@ -106,7 +136,7 @@ function factsPrompt(lead: Lead, kind: Tpl, g: Google, prep?: Prepared): string 
   const common = `You fill in the Beynoun website wizard for a small business in ${COUNTRY_EN[lead.country ?? ''] ?? 'the Arab world'}, the way its owner would, using ONLY the facts below (Google Maps data). Write every value in Modern Standard Arabic unless told otherwise.
 
 FACTS
-Name on Google: ${lead.name}
+Name on Google: ${lead.name}${nameLine(lead)}
 Kind: ${lead.kind ?? ''}${g.type ? ` (Google type: ${g.type})` : ''}
 City: ${clean(lead.city)}, area: ${clean(lead.area)}
 Address: ${lead.address || 'N/A'}
@@ -119,7 +149,7 @@ HARD RULES
 - No invented facts. No prices, durations, discounts, years, founding dates, staff or owner names, emails, certifications, awards, client counts, guarantees or response times. If the facts do not say it, leave it out.
 - A service, treatment or dish may be listed only when it is what any business of this kind plainly offers, or a review names it.
 - Never mention photos.
-- brand_name: the business name as on Google, minus descriptions in brackets or after a dash. Keep its original script.
+- brand_name: the business's Arabic name when Google gives one (build rule 2), minus descriptions in brackets or after a dash; a name written only in Latin letters stays exactly as written.
 - slug: the brand name in Latin letters for a web address: lowercase a-z and 0-9 only, no spaces or dashes, 3 to 24 characters (transliterate Arabic, e.g. مطعم ماماي → mamai).`
   if (kind === 'wellness') return `${common}
 
@@ -179,7 +209,7 @@ const hoursLine = (g: Google) => g.hoursText.length ? g.hoursText.join(' · ').s
 function buildInput(lead: Lead, kind: Tpl, f: any, g: Google, prep?: Prepared) {
   const phone = str(lead.phone, 40) || `+${lead.wa}`
   const mapUrl = /^https?:\/\//.test(lead.maps || '') ? lead.maps! : undefined
-  const name = str(f?.brand_name, 80) || str(lead.name.replace(/\([^)]*\)/g, ''), 80)
+  const name = siteName(str(f?.brand_name, 80), lead)
   const city = clean(lead.city) || clean(lead.area) || 'المدينة'
   const reviews = pickReviews(g, kind === 'restaurant' ? 5 : 3).map((r) => ({
     name: r.who.slice(0, 80), text: r.text.slice(0, 600), rating: Math.min(5, Math.max(1, r.stars || 5)),
@@ -291,14 +321,14 @@ function barberFactsPrompt(lead: Lead, g: Google, prep: Prepared | undefined, nk
   return `You read the facts of a ${k.visitor.place} in ${COUNTRY_EN[lead.country ?? ''] ?? 'the Arab world'} and fill in its website wizard, the way its owner would. Use ONLY the facts below.
 
 FACTS
-Name on Google: ${lead.name}
+Name on Google: ${lead.name}${nameLine(lead)}
 City: ${clean(lead.city)}, area: ${clean(lead.area)}
 Google reviews (verbatim):
 ${g.reviews.map((r, i) => `${i + 1}. [${r.stars}★] ${r.who}: ${r.text.replace(/\s+/g, ' ')}`).join('\n') || 'none'}
 ${prep ? factsBlock(prep) : ''}
 RULES
-- brand_name: the shop's name as on Google, minus anything in brackets or after a dash. Keep its script. At most 5 words.
-- latin: the shop's name in Latin letters ONLY if the facts write it so (Google name, Instagram handle or bio), e.g. "Hamuda Barber"; else "".
+- brand_name: the shop's Arabic name when Google gives one (build rule 2), minus anything in brackets or after a dash; a name written only in Latin letters stays as written. At most 5 words.
+- latin: the shop's English name: the English half of the Google name when it has one, else as the facts write it (Instagram handle or bio), e.g. "Hamuda Barber"; else "".
 - barbers: the staff reviewers name as the person who served them or as the owner (e.g. "حلقت عند عمار", "تسلم ايد معاذ", "الكابتن فيصل", "د. سامي"). Arabic script, one or two words each, as written (keep "د." for a doctor). role: "${k.ownerRole}" when a review says so, else "${k.role}". Never a reviewer's own name, never a guessed name. [] when none.
 - services: what a review, the price board or the Instagram names, plus the plain basics every ${k.visitor.place} offers (${k.defaults.filter((d) => d.on).map((d) => d.name).join('، ')}). 2-6 words each. price: ONLY when the price board or a review states it, digits only; else "".
 - audience: ${k.audiences ? `one of ${k.audiences.map((a) => `"${a}"`).join(', ')}, from the facts; else "${k.audiences[0]}".` : '"".'}
@@ -324,8 +354,8 @@ function barberInput(lead: Lead, f: any, prep: Prepared | undefined, nk: NicheKi
   const wa = String(lead.wa || '').trim()
   return {
     kind: nk, terms: [],
-    name: str(f?.brand_name, 80) || lead.name,
-    latin: /^[A-Za-z0-9 &'.-]{2,40}$/.test(String(f?.latin || '').trim()) ? String(f.latin).trim() : undefined,
+    name: siteName(str(f?.brand_name, 80), lead),
+    latin: [String(f?.latin || '').trim(), splitName(lead.name).latin].find((x) => /^[A-Za-z0-9 &'.-]{2,40}$/.test(x)) || undefined,
     city: clean(lead.city) || 'المدينة',
     area: clean(lead.area) || undefined,
     address: lead.address ? clean(lead.address).slice(0, 200) : undefined,
@@ -404,9 +434,10 @@ export async function buildLeadSite(lead: Lead & { status?: string | null; site?
   const foundLink = prep && !lead.social ? (prep.social.instagram ? `https://www.instagram.com/${prep.social.instagram.handle}/` : prep.social.facebook?.url) : undefined
   if (foundLink) await serviceClient().from('leads').update({ social: foundLink }).eq('id', lead.id)
   const g: Google = prep ? prep.place : await googleOf(lead.id)
-  const facts = await askJson(factsPrompt(lead, kind, g, prep), 'You fill in website wizards from Google Maps facts only. Return strict JSON only.')
+  const tidy = await tidyLead(lead)
+  const facts = await askJson(factsPrompt(tidy, kind, g, prep), 'You fill in website wizards from Google Maps facts only. Return strict JSON only.')
     .catch((e) => { throw e instanceof BuildError || e instanceof OutageError ? e : new BuildError('facts', e?.message || 'facts failed') })
-  const { input, colors, preset } = buildInput(lead, kind, facts, g, prep)
+  const { input, colors, preset } = buildInput(tidy, kind, facts, g, prep)
 
   let content: any
   try {
@@ -485,7 +516,7 @@ async function buildBarberLead(lead: Lead, nk: NicheKind, ownerId: string, old: 
     .catch((e) => { throw e instanceof OutageError ? e : new BuildError('google', e?.message || 'collect failed') })
   const foundLink = !lead.social ? (prep.social.instagram ? `https://www.instagram.com/${prep.social.instagram.handle}/` : prep.social.facebook?.url) : undefined
   if (foundLink) await serviceClient().from('leads').update({ social: foundLink }).eq('id', lead.id)
-  const { content, input, slug: wanted, colors } = await buildBarberSite(lead, prep, prep.place, nk)
+  const { content, input, slug: wanted, colors } = await buildBarberSite(await tidyLead(lead), prep, prep.place, nk)
   await visitBarber(content, input.city, prep.file, nk)
   prep.file.published = true
   const ai = downSince(started).find((o) => o.service === 'anthropic')

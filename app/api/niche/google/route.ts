@@ -5,6 +5,7 @@ import { createClient } from '@/utils/supabase/server'
 import { serviceClient } from '@/lib/handover'
 import { googleUrl, lookupGoogleReviews, LookupError } from '@/lib/google-reviews'
 import { placeOf, googlePhotos } from '@/lib/restaurant-build/sources'
+import { tidyGoogle, rankReviews, placeKey } from '@/lib/google-tidy'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -20,6 +21,11 @@ export const maxDuration = 60
  * offers the photos for the owner to keep or hide: the owner chooses, no
  * model is called. Photos are copied to our storage so a site never points
  * at Google.
+ *
+ * What Google wrote is tidied first (lib/google-tidy.ts): a two-language
+ * name becomes the Arabic name plus `latin`, the address loses flat and
+ * office numbers, a Latin district is written in Arabic, and the reviews come
+ * best first, without emoji-only ones or account handles as names.
  *
  * Signed in, or the public try-it wizard (/demo/barber-build) with
  * `demo: true`: then it is throttled harder, by address, and its photos go to
@@ -60,8 +66,14 @@ export async function POST(req: NextRequest) {
     const found = await lookupGoogleReviews(key, { link, name, city })
     const place = await placeOf(found.place.id, { contact: true }).catch(() => null)
     let photos: string[] = []
+    // The photos the owner put on Google himself: his name is the author. They are usually the best ones.
+    let owner: string[] = []
     // Two colour looks from the place's own photos (night and day), or null when the photos are grey.
     let looks: PhotoLook[] | null = null
+    const tidy = tidyGoogle({
+      name: found.place.name, address: place?.contact?.address, city: place?.contact?.city || city,
+      area: place?.contact?.area, region: place?.contact?.region, country: place?.contact?.country,
+    }, { userId: user?.id ?? null }).catch(() => null)
     if (place && body.photos !== false) try {
       const raw = await googlePhotos({ ...place, photoRefs: place.photoRefs.slice(0, 10) }).catch(() => [])
       const sb = serviceClient().storage.from('theme-uploads')
@@ -78,21 +90,33 @@ export async function POST(req: NextRequest) {
         } catch { return null }
       }))
       photos = up.filter((u): u is string => !!u)
+      const me = placeKey(found.place.name)
+      owner = up.filter((u, i): u is string => !!u && !!me && placeKey(raw[i].author || '') === me)
       looks = await photoLooks(raw.map((r) => r.buf)).catch(() => null)
     } catch (e) {
       // No photos is not a failed lookup: the facts still reach the wizard.
       console.error('[niche/google] photos', e instanceof Error ? e.message : e)
     }
+    const t = await tidy
     return NextResponse.json({
       place_id: found.place.id,
-      name: found.place.name,
+      name: t?.name || found.place.name,
+      latin: t?.latin || '',
+      google_name: found.place.name,
       maps_url: found.place.url,
       rating: found.place.rating,
       count: found.place.count,
-      reviews: found.reviews,
+      reviews: rankReviews(found.reviews, 5),
       periods: place?.periods || [],
-      contact: place?.contact,
+      contact: place?.contact ? {
+        phone: place.contact.phone,
+        address: t ? t.address : place.contact.address,
+        city: t ? t.city : place.contact.city,
+        area: t ? t.area : place.contact.area,
+        country: place.contact.country,
+      } : undefined,
       photos,
+      owner_photos: owner,
       looks,
     })
   } catch (e) {

@@ -15,6 +15,7 @@ import WizardShell, {
 import { DAYS_AR, DEMO_BUILT_KEY, barberInputSchema, buildBarberContent, completeness, hoursFromGoogle, type BarberGoogle } from '@/utils/services/barber'
 import { countryOfPhone, exampleFor, faqExample, tipFor } from '@/utils/services/wizard-help'
 import { KIND, type KindText, type Look, type NicheKind } from '@/utils/services/kinds'
+import { placeExample } from '@/lib/place-examples'
 import type { ServiceHoursDay } from '@/utils/services/types'
 
 // The real site component, loaded only when the owner opens the live preview.
@@ -64,6 +65,8 @@ type Nx = { offers: string[]; facilities: string[]; story: string; since: string
 
 type Form = {
   name: string; latin: string; city: string; area: string; address: string; audience: string
+  /** The country Google placed the shop in (ISO code), for the examples in empty fields. */
+  country: string
   phone: string; whatsapp: string; email: string; maps_url: string; instagram: string; tiktok: string; snapchat: string; facebook: string
   ig_photos: string[]; ig_bio: string; extra: string
   links: Link[]; logo: string
@@ -88,7 +91,7 @@ const WEEK: ServiceHoursDay[] = DAYS_AR.map((_, day) => ({ day, closed: false, p
 
 function initial(k: KindText): Form {
   return {
-    name: '', latin: '', city: '', area: '', address: '', audience: k.audiences?.[0] || '',
+    name: '', latin: '', city: '', area: '', address: '', audience: k.audiences?.[0] || '', country: '',
     phone: '', whatsapp: '', email: '', maps_url: '', instagram: '', tiktok: '', snapchat: '', facebook: '',
     ig_photos: [], ig_bio: '', extra: '',
     links: [], logo: '',
@@ -257,7 +260,10 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
       setGState('ok')
       setF((p) => ({
         ...p,
+        // The Arabic name is the site's name; the English half of a two-language Google name goes to «الاسم بالإنجليزية».
         name: p.name || j.name || '',
+        latin: p.latin || j.latin || '',
+        country: j.contact?.country || p.country,
         phone: p.phone || j.contact?.phone || '',
         whatsapp: p.whatsapp || (j.contact?.phone && /^\+/.test(j.contact.phone) ? j.contact.phone : ''),
         address: p.address || j.contact?.address || '',
@@ -314,7 +320,9 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
 
-  const country = countryOfPhone(f.phone || f.whatsapp)
+  const country = f.country || countryOfPhone(f.phone || f.whatsapp)
+  // Examples in the empty fields from his own country (a Doha salon was shown a Jordanian number).
+  const ex = placeExample(country)
   const tip = (q: string) => { const t = tipFor(kind, q, country); return t ? <TipLine text={t} /> : null }
 
   const services = f.services.filter((s) => s.on && s.name.trim())
@@ -611,19 +619,19 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
                 <Input dir="ltr" value={f.latin} onChange={(e) => up('latin', e.target.value)} placeholder="Name on the sign" />
               </Field>
               <Field label="المدينة" required>
-                <Input value={f.city} onChange={(e) => up('city', e.target.value)} placeholder="عمّان" />
+                <Input value={f.city} onChange={(e) => up('city', e.target.value)} placeholder={ex.city} />
               </Field>
               <Field label="الحي أو المنطقة">
-                <Input value={f.area} onChange={(e) => up('area', e.target.value)} placeholder="تلاع العلي" />
+                <Input value={f.area} onChange={(e) => up('area', e.target.value)} placeholder={ex.area} />
               </Field>
               <Field label="العنوان" wide>
-                <Input value={f.address} onChange={(e) => up('address', e.target.value)} placeholder="شارع عبدالله العزب، تلاع العلي" />
+                <Input value={f.address} onChange={(e) => up('address', e.target.value)} placeholder={ex.address} />
               </Field>
               <Field label="الهاتف" required>
-                <Input dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => up('phone', e.target.value)} placeholder="+962 79 752 7688" />
+                <Input dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => up('phone', e.target.value)} placeholder={ex.phone} />
               </Field>
-              <Field label="واتساب" hint="بمفتاح الدولة، مثل ‎+962. يصل إليه طلب الحجز وسؤال السعر.">
-                <Input dir="ltr" inputMode="tel" value={f.whatsapp} onChange={(e) => up('whatsapp', e.target.value)} placeholder="+962 79 752 7688" />
+              <Field label="واتساب" hint={`بمفتاح الدولة، مثل ‎${ex.phone.split(' ')[0]}. يصل إليه طلب الحجز وسؤال السعر.`}>
+                <Input dir="ltr" inputMode="tel" value={f.whatsapp} onChange={(e) => up('whatsapp', e.target.value)} placeholder={ex.phone} />
               </Field>
             </Grid>
           </Block>
@@ -796,7 +804,7 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
             <AddButton onClick={() => up('services', [...f.services, { id: nid(), on: true, name: '', price: '', duration: '' }])}>أضف خدمة</AddButton>
           </Block>
           <Field label="العملة" hint="تُكتب بعد كل سعر.">
-            <Input value={f.currency} onChange={(e) => up('currency', e.target.value)} placeholder="د.أ" />
+            <Input value={f.currency} onChange={(e) => up('currency', e.target.value)} placeholder={ex.currency} />
           </Field>
           {X?.perks && services.length ? (
             <Block title={`ماذا يشمل كل ${k.services === 'الاشتراكات' ? 'اشتراك' : 'خدمة'}؟`} optional hint="سطر لكل ميزة. الفارغ لا يظهر.">
