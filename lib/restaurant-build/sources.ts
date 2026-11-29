@@ -151,7 +151,8 @@ export async function apify(actor: string, input: unknown, ms: number): Promise<
 export async function googleMenuPhotos(placeId: string, max = 40): Promise<{ url: string; date?: string }[]> {
   if (!/^[A-Za-z0-9_-]{10,}$/.test(placeId)) return []
   const rows = await apify('solidcode~google-maps-photos-scraper', {
-    placeUrls: [`https://www.google.com/maps/place/?q=place_id:${placeId}`],
+    // The actor stopped resolving `?q=place_id:` URLs (29 Nov 2026: «Could not identify a place», 0 photos); it takes ids directly.
+    placeIds: [placeId],
     photoCategories: ['menu'],
     maxPhotosPerPlace: max,
     imageSize: 'large',
