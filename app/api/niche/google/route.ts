@@ -103,6 +103,8 @@ export async function POST(req: NextRequest) {
       name: t?.name || found.place.name,
       latin: t?.latin || '',
       google_name: found.place.name,
+      // Google's own Arabic name for the kind of place («مغسلة ملابس»): «خدمة أخرى» fills its category with it.
+      type: place?.type || '',
       maps_url: found.place.url,
       rating: found.place.rating,
       count: found.place.count,

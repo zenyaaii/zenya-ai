@@ -72,9 +72,17 @@ export async function contactSheet(pics: Pic[]): Promise<Buffer> {
 }
 
 
-export type Niche = 'restaurant' | NicheKind
+/** «services»: the general services site («خدمة أخرى»), any trade the six do not cover. */
+export type Niche = 'restaurant' | NicheKind | 'services'
 
 const PLACE: Partial<Record<Niche, { what: string; want: string; work: string; workEg: string; hero: string; dish: string }>> = {
+  services: {
+    what: 'local services business', want: 'want to hire them',
+    work: 'food (= the finished work, seen close: a clean room, a repaired unit, folded laundry, a finished job) | drink (= tools, equipment, vans or products close up)',
+    workEg: ' A close-up of finished work is kind "food".',
+    hero: 'shows the business itself (its shop, its front, its team or equipment at work) and makes you want to hire them',
+    dish: 'for "food" (finished work) only, what it is in short Arabic when plain; otherwise "".',
+  },
   restaurant: {
     what: 'restaurant', want: 'want to go and eat here', work: 'food | drink', workEg: '',
     hero: 'makes you want to go', dish: 'for food/drink only, the dish in short Arabic (e.g. "مشاوي مشكلة", "كنافة") when you can plainly recognise it; otherwise "".',
@@ -96,7 +104,7 @@ const PLACE: Partial<Record<Niche, { what: string; want: string; work: string; w
  * system prompt in front of it.
  */
 export function judgePrompt(niche: Niche = 'restaurant'): string {
-  const k = niche === 'restaurant' ? null : KIND[niche]
+  const k = niche === 'restaurant' || niche === 'services' ? null : KIND[niche]
   const p = PLACE[niche] ?? {
     what: k!.visitor.place, want: k!.visitor.want, work: 'food (= the finished work, seen close: a result, a treated car, a printed photo) | drink (= tools, equipment or products close up)',
     workEg: ' A close-up of finished work is kind "food".', hero: 'shows the place itself (the room, the equipment or the front) and makes you want to go',
@@ -119,7 +127,7 @@ Then cast the website, using only photos that are real (never cgi), with no text
 - hero: the number of the single best photo for the big header image of the home page: wide, atmospheric, professional, ${p.hero}. 0 if none is good enough.
 - story: the number of the best photo for the «من نحن» (about us) section: the inside of the place, its front, or hands at work; a real photo of THIS place, never the hero. 0 if none.
 - gallery: up to 8 numbers for the gallery, best first, chosen for variety the way a photographer edits a set: the room, the dishes or the work, the details, the front; never two photos that look alike, never the hero or the story, nothing below quality 6.
-- identity: up to 3 hex colours that are THIS place's own colours as seen in its logo, sign, walls, furniture or uniforms${niche === 'restaurant' ? ' (not the colour of the food)' : ''}. The first is the main one.
+- identity: up to 3 hex colours that are THIS place's own colours, looked for in this order: its printed menu, its own designed posts or profile picture, its logo or sign, then its uniforms or painted front. Never the colour of ${niche === 'restaurant' ? 'food, drinks, ' : 'the work, '}wood, walls or floor. The first is the main one.
 - identity_from: the photo numbers you took them from.
 - mood: "dark" if the place feels like a night, warm-lit, luxurious or heritage room; "light" if it feels bright, daytime, fresh or casual.
 

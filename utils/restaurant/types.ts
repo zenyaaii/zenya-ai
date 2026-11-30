@@ -8,6 +8,8 @@ export type RestaurantColors = {
   text: string
   muted: string
   border: string
+  /** The brand's second colour: prices, small titles, thin rules. Absent on presets and older sites (the accent draws them). */
+  secondary?: string
 }
 
 export type RestaurantHours = {

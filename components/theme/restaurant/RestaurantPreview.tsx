@@ -23,6 +23,7 @@ import BookingForm from '@/components/site/BookingForm'
 import { useBookingContext } from '@/components/site/BookingContext'
 import { shownDishPhoto } from '@/lib/dish-photos'
 import GoogleWall from './GoogleWall'
+import { inkOn, luminance, readableTone, rgbOf } from '@/utils/colour'
 
 export type RestaurantView = 'home' | 'menu' | 'gallery' | 'visit' | 'about' | 'reviews'
 
@@ -122,6 +123,15 @@ export default function RestaurantPreview({
       ({
         '--rb-primary': c.primary,
         '--rb-accent': c.accent,
+        // The second colour (prices, small titles, thin rules); a site without
+        // one keeps drawing them in the accent, as it always did.
+        '--rb-secondary': c.secondary || c.accent,
+        // Its tone over the veil of a photo (the home page's small title): a
+        // light tone of it, since the veil is thin where the photo is bright
+        // («دار الشيباني»'s lit ceiling read 1:1 under the gold of its menu).
+        '--rb-secondary-on-photo': readableTone(c.secondary || c.accent, '#141414', 8),
+        // The label on anything filled with the accent: white or near-black, whichever reads.
+        '--rb-on-accent': inkOn(c.accent, '#0a0a0c'),
         '--rb-bg': c.background,
         '--rb-surface': c.surface,
         '--rb-text': c.text,
@@ -136,7 +146,10 @@ export default function RestaurantPreview({
     [c, headingFont, bodyFont, headingWeight, headingLead, bodyWeight]
   )
 
-  const isDark = preset.id === 'onyx'
+  // Night or day is the page's own colour, not the preset's name: a site saved
+  // on «onyx» with light colours of its own is a light site (it drew a black
+  // bar under a dark name before, 2026-11-29).
+  const isDark = luminance(rgbOf(c.background) || [10, 10, 12]) < 0.18
 
   return (
     <div
@@ -241,7 +254,7 @@ function Eyebrow({ children, className = '' }: { children: React.ReactNode; clas
   return (
     <p
       className={`text-[0.7rem] uppercase ${className}`}
-      style={{ color: 'var(--rb-accent)', fontWeight: 500 }}
+      style={{ color: 'var(--rb-secondary)', fontWeight: 500 }}
     >
       {children}
     </p>
@@ -249,7 +262,7 @@ function Eyebrow({ children, className = '' }: { children: React.ReactNode; clas
 }
 
 function Divider() {
-  return <div className="mx-auto h-px w-12" style={{ background: 'var(--rb-accent)', opacity: 0.5 }} />
+  return <div className="mx-auto h-px w-12" style={{ background: 'var(--rb-secondary)', opacity: 0.5 }} />
 }
 
 // Reusable scroll-reveal wrapper.
@@ -366,7 +379,7 @@ function NavBar({ content, isDark, view, setView }: { content: RestaurantContent
               key={l.view}
               onClick={() => setView(l.view)}
               className="text-[0.78rem] uppercase transition hover:opacity-100"
-              style={{ color: view === l.view ? 'var(--rb-accent)' : 'var(--rb-muted)', fontWeight: view === l.view ? 600 : 500 }}
+              style={{ color: view === l.view ? 'var(--rb-secondary)' : 'var(--rb-muted)', fontWeight: view === l.view ? 600 : 500 }}
             >
               {l.label}
             </button>
@@ -380,7 +393,7 @@ function NavBar({ content, isDark, view, setView }: { content: RestaurantContent
             className="inline-flex items-center whitespace-nowrap px-5 py-2.5 text-[0.72rem] uppercase"
             style={{
               background: 'var(--rb-accent)',
-              color: isDark ? '#0a0a0c' : '#ffffff',
+              color: 'var(--rb-on-accent)',
               fontWeight: 600
             }}
             whileHover={{ y: -2 }}
@@ -422,7 +435,7 @@ function NavBar({ content, isDark, view, setView }: { content: RestaurantContent
                 key={l.view}
                 onClick={() => go(l.view)}
                 className="py-3 text-right text-[0.85rem] uppercase transition"
-                style={{ color: view === l.view ? 'var(--rb-accent)' : 'var(--rb-text)', fontWeight: view === l.view ? 600 : 500 }}
+                style={{ color: view === l.view ? 'var(--rb-secondary)' : 'var(--rb-text)', fontWeight: view === l.view ? 600 : 500 }}
               >
                 {l.label}
               </button>
@@ -447,6 +460,7 @@ function Hero({ content, isDark }: { content: RestaurantContent; isDark: boolean
     <section
       ref={ref}
       id="top"
+      style={{ '--rb-secondary': 'var(--rb-secondary-on-photo)' } as React.CSSProperties}
       data-section="hero"
       className="relative flex min-h-[86vh] items-end overflow-hidden md:min-h-[92vh]"
     >
@@ -483,8 +497,8 @@ function Hero({ content, isDark }: { content: RestaurantContent; isDark: boolean
           {/* Eyebrow with an accent hairline — one refined kicker, not a stacked label. */}
           {content.hero.eyebrow ? (
           <motion.div variants={staggerChild} className="mb-8 flex items-center gap-3">
-            <span className="h-px w-10" style={{ background: 'var(--rb-accent)' }} />
-            <span className="text-[0.72rem] uppercase" style={{ color: 'var(--rb-accent)', fontWeight: 500 }}>
+            <span className="h-px w-10" style={{ background: 'var(--rb-secondary)' }} />
+            <span className="text-[0.72rem] uppercase" style={{ color: 'var(--rb-secondary)', fontWeight: 500, textShadow: '0 1px 10px rgba(0,0,0,0.65)' }}>
               {content.hero.eyebrow}
             </span>
           </motion.div>
@@ -514,7 +528,7 @@ function Hero({ content, isDark }: { content: RestaurantContent; isDark: boolean
             <motion.a
               href="#reservations"
               className="inline-flex items-center px-8 py-4 text-[0.78rem] uppercase"
-              style={{ background: 'var(--rb-accent)', color: '#0a0a0c', fontWeight: 600 }}
+              style={{ background: 'var(--rb-accent)', color: 'var(--rb-on-accent)', fontWeight: 600 }}
               whileHover={{ y: -2, boxShadow: '0 16px 44px -14px var(--rb-accent)' }}
               whileTap={{ scale: 0.97 }}
               transition={{ duration: 0.2, ease: EASE_OUT }}
@@ -559,14 +573,14 @@ function Story({ content, isDark }: { content: RestaurantContent; isDark: boolea
                     src={content.story.chef_photo}
                     alt={content.story.chef_name}
                     className="h-16 w-16 rounded-full object-cover"
-                    style={{ border: `1px solid var(--rb-accent)` }}
+                    style={{ border: `1px solid var(--rb-secondary)` }}
                   />
                 )}
                 <div>
                   <p style={{ fontFamily: 'var(--rb-heading-font)', color: 'var(--rb-text)', fontSize: '1.15rem' }}>
                     {content.story.chef_name}
                   </p>
-                  <p className="text-[0.78rem] uppercase mt-0.5" style={{ color: 'var(--rb-accent)' }}>
+                  <p className="text-[0.78rem] uppercase mt-0.5" style={{ color: 'var(--rb-secondary)' }}>
                     {content.story.chef_title}
                   </p>
                 </div>
@@ -594,7 +608,7 @@ function Story({ content, isDark }: { content: RestaurantContent; isDark: boolea
             </div>
             <div
               className="hidden lg:block absolute -bottom-8 -left-8 w-44 h-44"
-              style={{ border: `1px solid var(--rb-accent)` }}
+              style={{ border: `1px solid var(--rb-secondary)` }}
             />
           </motion.div>
         </div>
@@ -633,18 +647,18 @@ function SignatureDishes({ content, isDark }: { content: RestaurantContent; isDa
             <motion.div key={i} variants={staggerChild} className="group">
               <div
                 className="relative aspect-[3/4] overflow-hidden mb-5 flex flex-col items-center justify-center gap-3.5 px-[12%] py-[14%] text-center"
-                style={{ background: 'color-mix(in srgb, var(--rb-accent) 16%, transparent)' }}
+                style={{ background: 'color-mix(in srgb, var(--rb-secondary) 16%, transparent)' }}
               >
-                <span aria-hidden className="pointer-events-none absolute inset-2.5" style={{ border: '1px solid color-mix(in srgb, var(--rb-accent) 45%, transparent)' }} />
+                <span aria-hidden className="pointer-events-none absolute inset-2.5" style={{ border: '1px solid color-mix(in srgb, var(--rb-secondary) 45%, transparent)' }} />
                 <h3 style={{ fontFamily: 'var(--rb-heading-font)', color: 'var(--rb-text)', fontSize: 'clamp(1.15rem, 4.4vw, 1.7rem)', lineHeight: 1.25 }}>
                   {dish.name}
                 </h3>
-                <span aria-hidden className="block h-px w-7 shrink-0" style={{ background: 'var(--rb-accent)' }} />
+                <span aria-hidden className="block h-px w-7 shrink-0" style={{ background: 'var(--rb-secondary)' }} />
                 {dish.description ? (
                   <p className="line-clamp-5" style={{ color: 'var(--rb-muted)', fontSize: 'clamp(0.8rem, 2.6vw, 0.92rem)', lineHeight: 1.6 }}>{dish.description}</p>
                 ) : null}
                 {dish.price ? (
-                  <p style={{ color: 'var(--rb-accent)', fontFamily: 'var(--rb-heading-font)', fontSize: '1.1rem' }}>{dish.price}</p>
+                  <p style={{ color: 'var(--rb-secondary)', fontFamily: 'var(--rb-heading-font)', fontSize: '1.1rem' }}>{dish.price}</p>
                 ) : null}
               </div>
             </motion.div>
@@ -660,7 +674,7 @@ function SignatureDishes({ content, isDark }: { content: RestaurantContent; isDa
                 <div className="absolute inset-0 transition" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0) 50%, rgba(0,0,0,0.45) 100%)' }} />
                 <p
                   className="absolute bottom-4 right-4 text-[0.78rem]"
-                  style={{ color: 'var(--rb-accent)', fontFamily: 'var(--rb-heading-font)', fontSize: '1.1rem' }}
+                  style={{ color: 'var(--rb-secondary)', fontFamily: 'var(--rb-heading-font)', fontSize: '1.1rem' }}
                 >
                   {dish.price}
                 </p>
@@ -710,7 +724,7 @@ function Menu({ content, isDark }: { content: RestaurantContent; isDark: boolean
               className="relative px-5 py-2.5 text-[0.78rem] uppercase"
               style={{
                 fontWeight: 500,
-                color: active === cat.id ? (isDark ? '#0a0a0c' : '#ffffff') : 'var(--rb-muted)',
+                color: active === cat.id ? 'var(--rb-on-accent)' : 'var(--rb-muted)',
                 background: active === cat.id ? 'var(--rb-accent)' : 'transparent',
                 border: active === cat.id ? '1px solid var(--rb-accent)' : `1px solid var(--rb-border)`
               }}
@@ -777,8 +791,8 @@ function Menu({ content, isDark }: { content: RestaurantContent; isDark: boolean
                             className="text-[0.65rem] uppercase px-2 py-0.5"
                             style={{
                               background: 'transparent',
-                              color: 'var(--rb-accent)',
-                              border: `1px solid var(--rb-accent)`,
+                              color: 'var(--rb-secondary)',
+                              border: `1px solid var(--rb-secondary)`,
                             }}
                           >
                             {item.badge}
@@ -792,7 +806,7 @@ function Menu({ content, isDark }: { content: RestaurantContent; isDark: boolean
                     <div
                       style={{
                         fontFamily: 'var(--rb-heading-font)',
-                        color: 'var(--rb-accent)',
+                        color: 'var(--rb-secondary)',
                         fontSize: '1.25rem'
                       }}
                       className="whitespace-nowrap"
@@ -874,13 +888,13 @@ function HoursLocation({ content, isDark }: { content: RestaurantContent; isDark
 
             <div className="space-y-5 mb-10">
               <div>
-                <p className="text-[0.72rem] uppercase mb-1" style={{ color: 'var(--rb-accent)' }}>
+                <p className="text-[0.72rem] uppercase mb-1" style={{ color: 'var(--rb-secondary)' }}>
                   العنوان
                 </p>
                 <p style={{ color: 'var(--rb-text)' }}>{content.hours_location.address}</p>
               </div>
               <div>
-                <p className="text-[0.72rem] uppercase mb-1" style={{ color: 'var(--rb-accent)' }}>
+                <p className="text-[0.72rem] uppercase mb-1" style={{ color: 'var(--rb-secondary)' }}>
                   الهاتف
                 </p>
                 <a href={`tel:${content.hours_location.phone}`} className="inline-flex min-h-[44px] -my-2.5 items-center" style={{ color: 'var(--rb-text)' }}>
@@ -889,7 +903,7 @@ function HoursLocation({ content, isDark }: { content: RestaurantContent; isDark
               </div>
               {content.hours_location.email ? (
               <div>
-                <p className="text-[0.72rem] uppercase mb-1" style={{ color: 'var(--rb-accent)' }}>
+                <p className="text-[0.72rem] uppercase mb-1" style={{ color: 'var(--rb-secondary)' }}>
                   البريد الإلكتروني
                 </p>
                 <a href={`mailto:${content.hours_location.email}`} className="inline-flex min-h-[44px] -my-2.5 items-center" style={{ color: 'var(--rb-text)' }}>
@@ -905,7 +919,7 @@ function HoursLocation({ content, isDark }: { content: RestaurantContent; isDark
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center px-6 py-3 text-[0.78rem] uppercase"
-                style={{ border: `1px solid var(--rb-accent)`, color: 'var(--rb-accent)', fontWeight: 500 }}
+                style={{ border: `1px solid var(--rb-secondary)`, color: 'var(--rb-secondary)', fontWeight: 500 }}
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.97 }}
                 transition={{ duration: 0.2, ease: EASE_OUT }}
@@ -917,7 +931,7 @@ function HoursLocation({ content, isDark }: { content: RestaurantContent; isDark
 
           <Reveal className="lg:col-span-7" delay={0.08}>
             <div className="p-8 md:p-10" style={{ background: 'var(--rb-surface)', border: `1px solid var(--rb-border)` }}>
-              <p className="text-[0.72rem] uppercase mb-6" style={{ color: 'var(--rb-accent)' }}>
+              <p className="text-[0.72rem] uppercase mb-6" style={{ color: 'var(--rb-secondary)' }}>
                 ساعات العمل
               </p>
               <div className="divide-y" style={{ borderColor: 'var(--rb-border)' }}>
@@ -994,8 +1008,8 @@ function Reservations({ content, isDark }: { content: RestaurantContent; isDark:
         className="absolute inset-0"
         style={{
           background: isDark
-            ? 'linear-gradient(180deg, rgba(255,255,255,0.02) 0%, rgba(200,169,106,0.05) 100%)'
-            : 'linear-gradient(180deg, rgba(0,0,0,0.02) 0%, rgba(200,169,106,0.06) 100%)'
+            ? 'linear-gradient(180deg, rgba(255,255,255,0.02) 0%, color-mix(in srgb, var(--rb-secondary) 6%, transparent) 100%)'
+            : 'linear-gradient(180deg, rgba(0,0,0,0.02) 0%, color-mix(in srgb, var(--rb-secondary) 7%, transparent) 100%)'
         }}
       />
       <Container className="relative">
@@ -1015,7 +1029,7 @@ function Reservations({ content, isDark }: { content: RestaurantContent; isDark:
             <motion.a
               href={`tel:${fallbackPhone}`}
               className="inline-flex items-center px-9 py-4 text-[0.78rem] uppercase"
-              style={{ background: 'var(--rb-accent)', color: isDark ? '#0a0a0c' : '#ffffff', fontWeight: 600 }}
+              style={{ background: 'var(--rb-accent)', color: 'var(--rb-on-accent)', fontWeight: 600 }}
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.97 }}
               transition={{ duration: 0.2, ease: EASE_OUT }}
@@ -1037,7 +1051,7 @@ function Reservations({ content, isDark }: { content: RestaurantContent; isDark:
 function restaurantPalette(isDark: boolean) {
   return {
     accent: 'var(--rb-accent)',
-    accentText: isDark ? '#0a0a0c' : '#ffffff',
+    accentText: 'var(--rb-on-accent)',
     text: 'var(--rb-text)',
     muted: 'var(--rb-muted)',
     surface: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)',
@@ -1102,7 +1116,7 @@ function Reviews({ content, isDark }: { content: RestaurantContent; isDark: bool
                   {t.name}
                 </p>
                 {t.source && (
-                  <p className="text-[0.72rem] uppercase mt-1" style={{ color: 'var(--rb-accent)' }}>
+                  <p className="text-[0.72rem] uppercase mt-1" style={{ color: 'var(--rb-secondary)' }}>
                     {t.source}
                   </p>
                 )}
@@ -1118,7 +1132,7 @@ function Reviews({ content, isDark }: { content: RestaurantContent; isDark: bool
 function Stars({ rating, small = false }: { rating: number; small?: boolean }) {
   const filled = Math.round(rating)
   return (
-    <span className="inline-flex" style={{ color: 'var(--rb-accent)', fontSize: small ? '0.95rem' : '1.15rem', letterSpacing: '0.15em' }}>
+    <span className="inline-flex" style={{ color: 'var(--rb-secondary)', fontSize: small ? '0.95rem' : '1.15rem', letterSpacing: '0.15em' }}>
       {Array.from({ length: 5 }).map((_, i) => (
         <span key={i} style={{ opacity: i < filled ? 1 : 0.25 }}>★</span>
       ))}
@@ -1151,7 +1165,7 @@ function Press({ content, isDark }: { content: RestaurantContent; isDark: boolea
                 {item.outlet}
               </p>
               {item.quote && (
-                <p className="text-[0.72rem] uppercase mt-1.5" style={{ color: 'var(--rb-accent)' }}>
+                <p className="text-[0.72rem] uppercase mt-1.5" style={{ color: 'var(--rb-secondary)' }}>
                   {item.quote}
                 </p>
               )}
@@ -1203,7 +1217,7 @@ function Newsletter({ content, isDark }: { content: RestaurantContent; isDark: b
   }
 
   return (
-    <section data-section="newsletter" className="py-24 md:py-32" style={{ background: isDark ? 'rgba(200,169,106,0.06)' : 'rgba(0,0,0,0.04)' }}>
+    <section data-section="newsletter" className="py-24 md:py-32" style={{ background: isDark ? 'color-mix(in srgb, var(--rb-secondary) 7%, transparent)' : 'rgba(0,0,0,0.04)' }}>
       <Container>
         <Reveal className="max-w-2xl mx-auto text-center">
           <Eyebrow className="mb-5">النشرة البريدية</Eyebrow>
@@ -1238,7 +1252,7 @@ function Newsletter({ content, isDark }: { content: RestaurantContent; isDark: b
                 type="submit"
                 disabled={status === 'sending'}
                 className="px-7 py-3.5 text-[0.78rem] uppercase disabled:opacity-60"
-                style={{ background: 'var(--rb-accent)', color: isDark ? '#0a0a0c' : '#ffffff', fontWeight: 600 }}
+                style={{ background: 'var(--rb-accent)', color: 'var(--rb-on-accent)', fontWeight: 600 }}
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.97 }}
                 transition={{ duration: 0.2, ease: EASE_OUT }}
@@ -1287,7 +1301,7 @@ function FAQ({ content, isDark }: { content: RestaurantContent; isDark: boolean 
                         {item.q}
                       </span>
                       <motion.span
-                        style={{ color: 'var(--rb-accent)', fontSize: '1.4rem', display: 'inline-block' }}
+                        style={{ color: 'var(--rb-secondary)', fontSize: '1.4rem', display: 'inline-block' }}
                         animate={{ rotate: isOpen && !reduce ? 45 : 0 }}
                         transition={{ duration: 0.25, ease: EASE_OUT }}
                       >
@@ -1349,7 +1363,7 @@ function Footer({ content, isDark }: { content: RestaurantContent; isDark: boole
             </p>
           </div>
           <div>
-            <p className="text-[0.72rem] uppercase mb-4" style={{ color: 'var(--rb-accent)' }}>
+            <p className="text-[0.72rem] uppercase mb-4" style={{ color: 'var(--rb-secondary)' }}>
               زورونا
             </p>
             <p style={{ color: 'var(--rb-text)' }} className="text-sm mb-1">
@@ -1360,7 +1374,7 @@ function Footer({ content, isDark }: { content: RestaurantContent; isDark: boole
             </p>
           </div>
           <div>
-            <p className="text-[0.72rem] uppercase mb-4" style={{ color: 'var(--rb-accent)' }}>
+            <p className="text-[0.72rem] uppercase mb-4" style={{ color: 'var(--rb-secondary)' }}>
               تواصل معنا
             </p>
             <div className="space-y-1.5 text-sm">

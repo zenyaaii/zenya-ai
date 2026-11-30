@@ -15,7 +15,8 @@ import type { EditorConfig, EditorFieldDef } from '@/utils/theme-editor-types'
 
 const TOKENS = [
   { key: 'primary',    label: 'الأساسي' },
-  { key: 'accent',     label: 'اللون المميز' },
+  { key: 'accent',     label: 'لون الأزرار' },
+  { key: 'secondary',  label: 'لون الأسعار والعناوين' },
   { key: 'background', label: 'الخلفية' },
   { key: 'surface',    label: 'البطاقات' },
   { key: 'text',       label: 'النص' },

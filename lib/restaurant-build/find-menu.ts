@@ -7,6 +7,7 @@ import { analyzeOne, mergeResults, parseJsonSafe, withTimeout, type Category, ty
 import { cleanPhotos, contactSheet, applyVerdicts, choose, judgePrompt, hamming, type Judged, type Pic } from './photos'
 import { instagramMenuHighlight, type RawPhoto } from './sources'
 import { dishKey } from '@/lib/menu-match'
+import { rolesFromJudged, calmPalette, type BrandRoles, type CalmPalette } from '@/lib/build/brand-colors'
 
 /**
  * «نبحث عن قائمتك»: the wizard's menu step fills itself from the owner's own
@@ -62,7 +63,13 @@ export type FoundMenu = {
   /** Clean dish photos the visitor's eye recognised, to sit beside the menu item of that name. */
   dishes: { url: string; dish: string }[]
   /** Every photo looked at, with the verdict: the wizard drops the rejected ones from its picks. */
-  photos: { url: string; ok: boolean; kind: string; why?: string }[]
+  photos: { url: string; ok: boolean; kind: string; why?: string; text?: boolean }[]
+  /**
+   * The business's own colours, read from what the judge sorted: its menu
+   * pages first, then its designed posts and profile picture, its logo, its
+   * room (lib/build/brand-colors). Null when none has a colour of its own.
+   */
+  brand?: { roles: BrandRoles; calm: CalmPalette } | null
   /** The picture for the home page's big photo, when one is good enough. */
   hero?: string
   /** The picture for «من نحن»: inside the place, or hands at work. Never stock. */
@@ -298,6 +305,8 @@ export async function findMenu(
     userId: string | null
     /** Copies a photo to our storage, for the site. Without it the owner's Google photos are judged and read, never shown. */
     keep?: (p: Pic) => Promise<string | null>
+    /** His Instagram profile picture, in our storage: read for his colours. */
+    logo?: string
   }
 ): Promise<FoundMenu> {
   // 1 — fetch and look, all on one sheet: the owner's own Google photos first,
@@ -368,11 +377,24 @@ export async function findMenu(
     Promise.all(dishPicks.map(async (j) => ({ url: await urlOf(j), dish: j.v.dish }))).then((xs) => xs.filter((x): x is { url: string; dish: string } => !!x.url)),
   ])
 
+  // 4 — his colours, from what was just looked at: no new call, no cost.
+  // The pages of an Instagram highlight were never on the sheet: their
+  // copies are fetched back; so is his profile picture.
+  const back = async (urls: string[]) => (await Promise.all(urls.map((u) => fetchImage(u)))).filter((b): b is Buffer => !!b)
+  const brand = await withTimeout((async () => {
+    const roles = await rolesFromJudged(judged, {
+      menu: menu.source === 'instagram-highlight' ? await back(menu.pages.slice(0, 4).map((p) => p.url)) : [],
+      logo: opts.logo ? await back([opts.logo]) : [],
+    }, Array.isArray(verdict?.identity) ? verdict.identity.filter((x: unknown) => typeof x === 'string') : [])
+    return roles ? { roles, calm: calmPalette(roles) } : null
+  })(), 20_000, 'brand_colours').catch(() => null)
+
   return {
     ...menu,
     dishes,
+    brand,
     // The verdict on every photo the wizard already has (his Google-only photos it never had).
-    photos: judged.filter((j) => !GOOGLE_IMAGE.test(j.url)).map((j) => ({ url: j.url, ok: j.ok, kind: j.v.kind, why: j.why })),
+    photos: judged.filter((j) => !GOOGLE_IMAGE.test(j.url)).map((j) => ({ url: j.url, ok: j.ok, kind: j.v.kind, why: j.why, text: j.v.text || undefined })),
     hero,
     story,
     gallery,

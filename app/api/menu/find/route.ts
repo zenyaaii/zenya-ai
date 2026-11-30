@@ -65,6 +65,8 @@ export async function POST(req: NextRequest) {
   const instagram = /^https?:\/\/(www\.)?instagram\.com\/[A-Za-z0-9._]{2,30}\/?(\?.*)?$/i.test(ig) || /^@?[A-Za-z0-9._]{2,30}$/.test(ig) ? ig : undefined
   const captions: string[] = (Array.isArray(body?.captions) ? body.captions : []).filter((c: unknown) => typeof c === 'string').slice(0, 12)
   const cuisine = typeof body?.cuisine === 'string' && body.cuisine.trim() ? body.cuisine.trim().slice(0, 60) : undefined
+  // His Instagram profile picture, as /api/niche/social copied it: read for his colours.
+  const logo = ours(body?.logo) ? body.logo : undefined
   if (!photos.length && !owner.length && !instagram && !captions.length) {
     return NextResponse.json({ pages: [], source: 'none', captions: [], dishes: [], photos: [], gallery: [], added: [] })
   }
@@ -84,7 +86,7 @@ export async function POST(req: NextRequest) {
       const { error } = await sb.upload(path, p.jpeg, { contentType: 'image/jpeg', upsert: true, cacheControl: '31536000' })
       return error ? null : sb.getPublicUrl(path).data.publicUrl
     }
-    const found = await findMenu(new AiClient({ apiKey }), { photos, owner, instagram, captions, cuisine, userId: user.id, keep })
+    const found = await findMenu(new AiClient({ apiKey }), { photos, owner, instagram, captions, cuisine, userId: user.id, keep, logo })
     return NextResponse.json(found)
   } catch (e) {
     console.error('[menu/find]', e instanceof Error ? e.message : e)

@@ -5,6 +5,8 @@ import type { ServiceContent, ServiceTeamMember } from '@/utils/services/types'
 import { DAYS_AR, openState, timeAr } from '@/utils/services/barber'
 import { KIND, isNicheKind } from '@/utils/services/kinds'
 import { useBookingContext } from '@/components/site/BookingContext'
+import { inkOn, readableTone } from '@/utils/colour'
+import { mobileOf } from '@/utils/links-first'
 
 /**
  * The barber site: option A «الصورة أولًا», as Anas approved it (2026-11-10,
@@ -25,7 +27,7 @@ import { useBookingContext } from '@/components/site/BookingContext'
  * section out rather than filling it with something invented.
  */
 
-type Colors = { primary?: string; accent?: string; background?: string; surface?: string; text?: string; muted?: string; border?: string }
+type Colors = { primary?: string; accent?: string; /** The shop's second colour: prices, small titles, thin rules. */ accent2?: string; background?: string; surface?: string; text?: string; muted?: string; border?: string }
 
 const DEFAULT = { bg: '#0d0c0a', bg2: '#151310', ink: '#f2ede3', ink2: '#cfc7b8', mute: '#958d80', line: '#2a2722', line2: '#3d3931', acc: '#c4a35a', acc2: '#dcc28a' }
 
@@ -41,11 +43,12 @@ function lum(hex?: string): number {
   const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 })
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
-const onColor = (hex: string) => (lum(hex) > 0.36 ? '#15120c' : '#fffaf2')
+/** The label on a filled button: white or near-black, whichever reads (WCAG, not a brightness guess). */
+const onColor = (hex: string) => (inkOn(hex, '#15120c') === '#ffffff' ? '#fffaf2' : '#15120c')
 
 function palette(c?: Colors, fallback?: Colors) {
   if (!c?.background || !c.accent) c = fallback
-  if (!c?.background || !c.accent) return { ...DEFAULT, onAcc: onColor(DEFAULT.acc), dark: true }
+  if (!c?.background || !c.accent) return { ...DEFAULT, onAcc: onColor(DEFAULT.acc), sec: DEFAULT.acc, price: DEFAULT.ink, dark: true }
   const dark = lum(c.background) < 0.2
   const ink = c.text || (dark ? DEFAULT.ink : '#1b1712')
   return {
@@ -59,6 +62,10 @@ function palette(c?: Colors, fallback?: Colors) {
     acc: c.accent,
     acc2: `color-mix(in srgb, ${c.accent} 78%, ${dark ? '#fff' : '#000'})`,
     onAcc: onColor(c.accent),
+    // The second colour, when the shop has one (the calm look always does):
+    // prices and the small details; read at 4.5:1 on the page whatever was picked.
+    sec: c.accent2 ? readableTone(c.accent2, c.background, 4.5) : c.accent,
+    price: c.accent2 ? readableTone(c.accent2, c.background, 4.5) : ink,
     dark,
   }
 }
@@ -68,7 +75,8 @@ function waNumber(content: ServiceContent): string | null {
     const v = raw.trim()
     const m = /wa\.me\/(\d{8,})/.exec(v)
     if (m) return m[1]
-    if (/^(\+|00)/.test(v)) { const d = v.replace(/\D/g, '').replace(/^00/, ''); if (d.length >= 8) return d }
+    // The shop's phone only when it is a mobile: a 9200 line or a landline cannot take WhatsApp.
+    if (/^(\+|00)/.test(v) && (raw === content.links?.whatsapp || mobileOf(v))) { const d = v.replace(/\D/g, '').replace(/^00/, ''); if (d.length >= 8) return d }
     const d = v.replace(/\D/g, '')
     if (raw === content.links?.whatsapp && d.length >= 10 && !d.startsWith('0')) return d
   }
@@ -137,7 +145,7 @@ export default function NicheView({ content, colors, logo }: { content: ServiceC
 
   const vars = {
     '--bb-bg': p.bg, '--bb-bg2': p.bg2, '--bb-ink': p.ink, '--bb-ink2': p.ink2, '--bb-mute': p.mute,
-    '--bb-line': p.line, '--bb-line2': p.line2, '--bb-acc': p.acc, '--bb-acc2': p.acc2, '--bb-on': p.onAcc,
+    '--bb-line': p.line, '--bb-line2': p.line2, '--bb-acc': p.acc, '--bb-acc2': p.acc2, '--bb-on': p.onAcc, '--bb-sec': p.sec, '--bb-price': p.price,
     colorScheme: p.dark ? 'dark' : 'light',
   } as CSSProperties
 
@@ -444,12 +452,12 @@ const CSS = `
 .bb-mark img{width:36px;height:36px;object-fit:contain;border-radius:8px}
 .bb-mark>span{display:flex;flex-direction:column;line-height:1;min-width:0}
 .bb-mark b{font-family:var(--disp);font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bb-mark i{font:500 12px var(--latin);font-style:normal;letter-spacing:.18em;color:var(--bb-acc);margin-top:4px;text-transform:uppercase}
+.bb-mark i{font:500 12px var(--latin);font-style:normal;letter-spacing:.18em;color:var(--bb-sec);margin-top:4px;text-transform:uppercase}
 .bb-top nav{display:none;gap:26px;font-size:14px}
 .bb-top.onphoto:not(.solid) .bb-mark b,.bb-top.onphoto:not(.solid) nav a{color:#f2ede3}
 .bb-top.onphoto:not(.solid) .bb-mark i{color:rgba(242,237,227,.75)}
 .bb-top nav a{text-decoration:none;color:var(--bb-ink2)}
-.bb-top nav a:hover{color:var(--bb-acc)}
+.bb-top nav a:hover{color:var(--bb-sec)}
 @media(min-width:900px){.bb-top nav{display:flex}}
 .bb-hero{position:relative;min-height:clamp(600px,100svh,900px);display:grid;align-items:end;overflow:hidden}
 .bb-hero.plain{min-height:clamp(440px,64svh,640px);background:radial-gradient(120% 80% at 80% 0%,color-mix(in srgb,var(--bb-acc) 14%,transparent),transparent 60%),var(--bb-bg)}
@@ -460,7 +468,7 @@ const CSS = `
 .bb-hero:not(.plain) .bb-lat{color:rgba(242,237,227,.9);text-shadow:0 1px 10px rgba(0,0,0,.55)}
 .bb-hero:not(.plain) .bb-stars{color:#e8c46a}
 .bb-hero .bb-w{position:relative;z-index:1;width:100%;padding-bottom:clamp(28px,5vw,56px);display:grid;gap:22px}
-.bb-lat{justify-self:start;font:600 13px var(--latin);letter-spacing:.32em;color:var(--bb-acc);text-transform:uppercase}
+.bb-lat{justify-self:start;font:600 13px var(--latin);letter-spacing:.32em;color:var(--bb-sec);text-transform:uppercase}
 .bb-hero h1{font-size:clamp(48px,11vw,112px);line-height:1}
 .bb-lede{font-size:clamp(17px,2vw,20px);opacity:.86;max-width:36ch}
 .bb-acts{display:flex;gap:10px;flex-wrap:wrap}
@@ -472,27 +480,27 @@ const CSS = `
 .bb-facts span{font-size:13px;opacity:.8}
 .bb-dot{width:8px;height:8px;border-radius:50%;background:#4cb37a;box-shadow:0 0 0 4px rgba(76,179,122,.2);flex:0 0 auto}
 .bb-dot.off{background:#d08a5a;box-shadow:0 0 0 4px rgba(208,138,90,.2)}
-.bb-stars{color:var(--bb-acc);font-size:.7em;letter-spacing:1px}
+.bb-stars{color:var(--bb-sec);font-size:.7em;letter-spacing:1px}
 .bb-crew{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,2vw,22px);align-items:start}
 @media(max-width:700px){.bb-crew{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:calc(var(--gut) * -1);padding-inline:var(--gut);scroll-padding-inline:var(--gut);scrollbar-width:none}.bb-crew>*{flex:0 0 76%;scroll-snap-align:start}}
 .bb-pr{display:grid;gap:12px;min-width:0;align-content:start}
 .bb-por{aspect-ratio:4/5;background:var(--bb-bg2);border:1px solid var(--bb-line);overflow:hidden}
 .bb-por img{width:100%;height:100%;object-fit:cover}
-.bb-pr.ni{border-top:1px solid var(--bb-acc);padding-top:18px}
+.bb-pr.ni{border-top:1px solid var(--bb-sec);padding-top:18px}
 .bb-pr.ni h3{font-size:40px}
 .bb-pr h3{font-size:30px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.bb-pr h3 small{font:500 13px var(--body);color:var(--bb-acc)}
+.bb-pr h3 small{font:500 13px var(--body);color:var(--bb-sec)}
 .bb-tags{list-style:none;padding:0;display:flex;gap:6px;flex-wrap:wrap}
 .bb-tags li{font-size:12px;border:1px solid var(--bb-line2);color:var(--bb-ink2);padding:2px 10px;border-radius:99px}
-.bb-pr blockquote{font-size:15px;color:var(--bb-ink2);border-inline-start:2px solid var(--bb-acc);padding-inline-start:12px}
+.bb-pr blockquote{font-size:15px;color:var(--bb-ink2);border-inline-start:2px solid var(--bb-sec);padding-inline-start:12px}
 .bb-pr cite{display:block;font-style:normal;font-size:12px;color:var(--bb-mute);margin-top:4px}
-.bb-go{justify-self:start;background:none;border:0;border-bottom:1px solid var(--bb-acc);color:var(--bb-ink);font:600 14px var(--body);padding:4px 0;cursor:pointer}
+.bb-go{justify-self:start;background:none;border:0;border-bottom:1px solid var(--bb-sec);color:var(--bb-ink);font:600 14px var(--body);padding:4px 0;cursor:pointer}
 .bb-board{display:grid;grid-template-columns:1fr;gap:clamp(24px,5vw,64px)}
 @media(min-width:900px){.bb-board:not(.one){grid-template-columns:1.25fr 1fr;align-items:start}}
 .bb-list{list-style:none;padding:0}
 .bb-list li{display:grid;grid-template-columns:1fr auto;gap:4px 16px;padding:18px 0;border-bottom:1px solid var(--bb-line);align-items:baseline}
 .bb-list .n{font-family:var(--disp);font-size:22px;font-weight:600}
-.bb-list .p{font:600 22px var(--disp);font-variant-numeric:tabular-nums;text-align:end;white-space:nowrap}
+.bb-list .p{font:600 22px var(--disp);font-variant-numeric:tabular-nums;text-align:end;white-space:nowrap;color:var(--bb-price)}
 .bb-list .t{font-size:13px;color:var(--bb-mute);grid-column:1/-1}
 .bb-ask{background:var(--bb-bg);border:1px solid var(--bb-line);padding:22px;display:grid;gap:12px;align-content:start}
 .bb-sec:not(.alt) .bb-ask{background:var(--bb-bg2)}
@@ -502,7 +510,7 @@ const CSS = `
 .bb-side{aspect-ratio:4/5;overflow:hidden}
 .bb-terms{margin-top:22px;display:grid;gap:0;border-top:1px solid var(--bb-line)}
 .bb-terms div{display:grid;grid-template-columns:minmax(90px,auto) 1fr;gap:16px;padding:12px 0;border-bottom:1px solid var(--bb-line);font-size:15px}
-.bb-terms dt{color:var(--bb-acc);font-weight:600}
+.bb-terms dt{color:var(--bb-sec);font-weight:600}
 .bb-terms dd{color:var(--bb-ink2);margin:0}
 .bb-side img{width:100%;height:100%;object-fit:cover}
 .bb-bk{display:grid;gap:clamp(24px,5vw,64px)}
@@ -522,14 +530,14 @@ const CSS = `
 .bb-rv{display:grid;gap:28px}
 @media(min-width:900px){.bb-rv:not(.one){grid-template-columns:1.1fr 1fr}}
 .bb-big{font-family:var(--disp);font-size:clamp(22px,3.2vw,34px);line-height:1.5;font-weight:500}
-.bb-big::before{content:'«';color:var(--bb-acc)}.bb-big::after{content:'»';color:var(--bb-acc)}
+.bb-big::before{content:'«';color:var(--bb-sec)}.bb-big::after{content:'»';color:var(--bb-sec)}
 .bb-by{margin-top:14px;font-size:14px;color:var(--bb-mute)}
 .bb-small figure{padding:16px 0;border-bottom:1px solid var(--bb-line);display:grid;gap:4px}
 .bb-small figure:first-child{padding-top:0}
 .bb-small blockquote{font-size:15px;color:var(--bb-ink2)}
 .bb-small figcaption{font-size:12px;color:var(--bb-mute)}
 .bb-g{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--bb-ink2);margin-top:18px;text-decoration:none}
-a.bb-g:hover{color:var(--bb-acc)}
+a.bb-g:hover{color:var(--bb-sec)}
 .bb-mos{display:grid;gap:8px}
 .bb-mos img{width:100%;height:100%;object-fit:cover;min-height:0}
 .bb-mos.n2{grid-template-columns:1fr 1fr;aspect-ratio:2/1}
@@ -540,7 +548,7 @@ a.bb-g:hover{color:var(--bb-acc)}
 .bb-faq details{border-bottom:1px solid var(--bb-line)}
 .bb-faq summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:16px;padding:20px 0;font:600 19px var(--disp)}
 .bb-faq summary::-webkit-details-marker{display:none}
-.bb-faq summary::after{content:'+';color:var(--bb-acc);font:400 26px/1 var(--body)}
+.bb-faq summary::after{content:'+';color:var(--bb-sec);font:400 26px/1 var(--body)}
 .bb-faq details[open] summary::after{content:'−'}
 .bb-faq p{padding-bottom:20px;color:var(--bb-ink2);max-width:60ch}
 .bb-vs{display:grid;gap:28px}
@@ -552,7 +560,7 @@ a.bb-g:hover{color:var(--bb-acc)}
 .bb-hours{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .bb-hours td{padding:11px 0;border-bottom:1px solid var(--bb-line);font-size:15px}
 .bb-hours td+td{text-align:end;color:var(--bb-ink2)}
-.bb-hours tr.today td{color:var(--bb-acc);font-weight:600}
+.bb-hours tr.today td{color:var(--bb-sec);font-weight:600}
 .bb-call{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap}
 .bb-ask .bb-call{margin-top:4px}
 .bb-extra{margin-top:16px;display:flex;gap:16px;flex-wrap:wrap;font-size:14px}

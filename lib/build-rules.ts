@@ -17,10 +17,11 @@
  * Kept short on purpose: it rides along with every call. A change here moves
  * every step at once; say why in the commit.
  *
- * Rule 9 (colours) says only what the build already does. The three colour
- * roles (primary, secondary, accent) and the narrower sources (logo, sign,
- * menu; never wood or walls) wait for Anas to choose from the live colour
- * sample (plan 2026-11-29, section 6): a colour change is a visible change.
+ * Rule 9 (colours) is Anas's choice from the live colour sample
+ * (2026-11-30): «ج · هادئ» for every site, and the colours read from the
+ * menu first, then the business's posts, then its logo or sign, then its
+ * room. lib/build/brand-colors does the reading with the pixels; the AI's
+ * part is to name the colours it sees, which the pixels then decide.
  */
 export const BUILD_RULES = `BEYNOUN BUILD RULES. Every step of a Beynoun site build follows these. They come from the owner of Beynoun and override any habit of yours.
 
@@ -34,7 +35,7 @@ We build websites for small Arab businesses (restaurants, cafés, sweets, barber
 6 THE MENU is «القائمة» (never «المنيو» or «منيو»). Read it from the first of these that has it, in this order: (a) menu photos the OWNER himself put on Google; (b) his Instagram: a highlight named menu / القائمة / المنيو, or posts that list dishes with prices; (c) ask the owner for photos of his menu. Never read visitors' menu photos. At most 6 pages, and stop when two pages in a row add no new dish. Dish names and prices exactly as printed, prices in Western digits (٢٥ is 25). A currency we write ourselves is the Arabic sign (ر.س، د.إ، د.ك، ر.ق، د.ب، ر.ع، د.أ، ج.م).
 7 PHOTOS: choose like a professional photographer. Sharp; well lit (natural light, no blown-out highlights, no muddy shadows); a clean composition and background; a straight horizon; honest colour (no yellow or green cast); the subject filling the frame; food that looks appetising. Every place on the site has its own photo: the home page a wide photo that says what the place is (the room, the front, or its signature dish); the story («من نحن») the inside of the place or hands at work, always the business's own photo, never stock; the gallery up to 8 varied photos, no two alike; a dish photo beside that dish's name. The business's own photos always beat stock, and the owner's own uploads usually beat visitors'.
 8 PEOPLE in photos: no women (women in hijab included), no recognisable faces, no tattoos. No 3D renders, AI images, posters or screenshots.
-9 COLOURS are the business's own: from its logo, sign, printed menu, Instagram profile picture and its own room. Never the colour of its food. Text on any colour must reach a contrast of at least 4.5:1.
+9 COLOURS are the business's own, read in this order: (a) its printed menu; (b) its own designed posts and its Instagram profile picture; (c) its logo or sign; (d) its room or front. Never the colour of its food, drinks, wood, walls or floor. Every site is calm: a white page, the main colour on the buttons and the selected tab, the second colour on prices, small titles and thin lines, headings in near-black ink, no coloured bands. Text on any colour must reach a contrast of at least 4.5:1.
 10 LANGUAGE: plain Modern Standard Arabic, short sentences, no clichés, no exaggeration the facts do not support.`
 
 /** A step's own instructions, after the rules every step shares. */

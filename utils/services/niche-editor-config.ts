@@ -168,6 +168,11 @@ function baseConfig(kind: NicheKind): EditorConfig {
     defaultPresetId: 'graphite',
     pages: [],
     colorPresets: k.looks.map((l) => ({ id: l.id, name: l.name, vibe: '', colors: l.colors })),
+    // The shop's second colour (prices, small titles) is its own field here.
+    colorTokens: [
+      { key: 'accent', label: 'لون الأزرار' }, { key: 'accent2', label: 'اللون الثاني' }, { key: 'background', label: 'الخلفية' },
+      { key: 'surface', label: 'الأسطح' }, { key: 'text', label: 'النص' }, { key: 'muted', label: 'نص خافت' }, { key: 'border', label: 'الحدود' },
+    ],
     panels: [
       {
         id: 'brand', label: k.place.replace(/^ال/, ''), icon: Sparkles, ic: 'brand', desc: 'الاسم والشعار والمدينة',
