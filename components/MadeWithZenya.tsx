@@ -41,9 +41,13 @@ export default function MadeWithZenya({ hide = false }: { hide?: boolean }) {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Made with Beynoun"
+      // The wordmark reads left to right on an Arabic page too: without it the
+      // row is laid out right to left and shows «Beynoun Made with».
+      dir="ltr"
       style={{
         position: 'fixed',
-        bottom: 16,
+        // Above a template's own bottom bar on a phone (--zy-bottom-bar).
+        bottom: 'calc(16px + var(--zy-bottom-bar, 0px))',
         /* Physical, not logical. The badge sits on customer sites that may be
            RTL or LTR, and the wordmark reads left-to-right either way; the
            bottom-right corner is where a reader looks for it on both. */

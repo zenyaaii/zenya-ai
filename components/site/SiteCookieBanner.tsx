@@ -89,7 +89,7 @@ export default function SiteCookieBanner({ palette, look }: { palette: SitePalet
         position: 'fixed',
         zIndex: 2147483001, // one above the Made with Beynoun badge
         left: '50%',
-        bottom: 'var(--zy-ck-bottom, calc(16px + env(safe-area-inset-bottom, 0px)))',
+        bottom: 'var(--zy-ck-bottom, calc(16px + var(--zy-bottom-bar, 0px) + env(safe-area-inset-bottom, 0px)))',
         transform: `translate(-50%, ${shown ? '0' : '24px'})`,
         opacity: shown ? 1 : 0,
         transition: 'transform .45s cubic-bezier(.22,1,.36,1), opacity .35s',

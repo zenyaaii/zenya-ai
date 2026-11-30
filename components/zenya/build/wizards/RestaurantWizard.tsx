@@ -784,6 +784,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     return {
       brand: {
         name: form.brand_name.trim(),
+        latin: form.brand_latin.trim() || undefined,
         cuisine: form.cuisine.trim(),
         city: form.city.trim(),
         neighborhood: form.neighborhood.trim() || undefined,
@@ -1019,6 +1020,9 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
             <Grid>
               <Field label={`اسم ${place}`} required>
                 <Input value={form.brand_name} onChange={(e) => update("brand_name", e.target.value)} placeholder="دار نُور" />
+              </Field>
+              <Field label="الاسم بالإنجليزية" hint="إن كان على اللافتة. يظهر صغيرًا تحت الاسم.">
+                <Input dir="ltr" value={form.brand_latin} onChange={(e) => update("brand_latin", e.target.value)} placeholder="Name on the sign" />
               </Field>
               <Field label="المطبخ" required>
                 <Input value={form.cuisine} onChange={(e) => update("cuisine", e.target.value)} placeholder="مأكولات شامية عصرية" />

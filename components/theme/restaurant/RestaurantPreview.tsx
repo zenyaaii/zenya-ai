@@ -24,8 +24,76 @@ import { useBookingContext } from '@/components/site/BookingContext'
 import { shownDishPhoto } from '@/lib/dish-photos'
 import GoogleWall from './GoogleWall'
 import { inkOn, luminance, readableTone, rgbOf } from '@/utils/colour'
+import { splitName } from '@/utils/name-split'
 
 export type RestaurantView = 'home' | 'menu' | 'gallery' | 'visit' | 'about' | 'reviews'
+
+/**
+ * The name and the English one, apart (the build fixes of 2026-11-29). A site
+ * saved before them keeps both in the name («دار الشيباني للمطاعم | Dar
+ * Al-Shaibani Restaurants»): it is split here, so every place on the site
+ * shows the Arabic name and the English one sits under it in the bar and the
+ * footer (Anas, 2026-11-30, option «أ»).
+ */
+function withNames(content: RestaurantContent): RestaurantContent {
+  const s = splitName(content.brand?.name || '')
+  if (!s.latin && !content.brand?.latin) return content
+  return { ...content, brand: { ...content.brand, name: s.latin ? s.name : content.brand.name, latin: content.brand.latin || s.latin } }
+}
+
+const telOf = (p: string) => p.replace(/[^\d+]/g, '')
+/** A phone number inside an Arabic line, read left to right («6626 096 55 966+» before). */
+const Num = ({ p }: { p: string }) => <bdi dir="ltr">{p}</bdi>
+const PhoneIcon = () => <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" /></svg>
+const PinIcon = () => <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" /><circle cx="12" cy="10" r="2.5" /></svg>
+
+/**
+ * The English name under the Arabic one: the template's body face in small
+ * spaced capitals, never the heading serif (it reads as Times).
+ */
+function LatinName({ latin, at }: { latin?: string; at: 'nav' | 'foot' }) {
+  if (!latin) return null
+  const st = at === 'nav' ? { fontSize: '0.6rem', marginTop: 3 } : { fontSize: '0.66rem', marginTop: -6, marginBottom: 14 }
+  return (
+    <span dir="ltr" className="block max-w-full truncate text-right uppercase" style={{ fontFamily: 'var(--rb-body-font)', fontWeight: 500, lineHeight: 1.5, letterSpacing: '0.2em', color: 'var(--rb-muted)', ...st }}>
+      {latin}
+    </span>
+  )
+}
+
+/**
+ * On a phone, a bar along the bottom: call the restaurant, and the way there
+ * (Anas, 2026-11-30, option «أ»: the number was only in the footer). It
+ * tells the site's floating parts (the WhatsApp button, the cookie note, the
+ * free plan's badge) to sit above it.
+ */
+function CallBar({ content, isDark }: { content: RestaurantContent; isDark: boolean }) {
+  const phone = content.hours_location?.phone
+  if (!phone) return null
+  const map = content.hours_location.map_link
+  return (
+    <>
+      <style>{'@media (max-width: 767px){:root{--zy-bottom-bar:74px}}'}</style>
+      <div aria-hidden className="h-[74px] md:hidden" />
+      <div
+        data-section="call_bar"
+        className="fixed inset-x-0 bottom-0 z-40 border-t md:hidden"
+        style={{ background: isDark ? 'rgba(10,10,12,0.94)' : 'rgba(255,255,255,0.95)', borderColor: 'var(--rb-border)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      >
+        <div className={`grid gap-2 px-4 py-3 ${map ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          <a href={`tel:${telOf(phone)}`} className="inline-flex min-h-[48px] items-center justify-center gap-2 text-[0.88rem]" style={{ background: 'var(--rb-accent)', color: 'var(--rb-on-accent)', fontWeight: 600 }}>
+            <PhoneIcon /> اتصل بالمطعم
+          </a>
+          {map ? (
+            <a href={map} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] items-center justify-center gap-2 text-[0.88rem]" style={{ border: '1px solid var(--rb-border)', color: 'var(--rb-text)', fontWeight: 500 }}>
+              <PinIcon /> الاتجاهات
+            </a>
+          ) : null}
+        </div>
+      </div>
+    </>
+  )
+}
 
 type Props = {
   content: RestaurantContent
@@ -80,13 +148,14 @@ function useMotionKit() {
 }
 
 export default function RestaurantPreview({
-  content,
+  content: contentIn,
   presetId = 'onyx',
   className,
   view: controlledView,
   onViewChange,
   colorOverrides: colorOverridesProp,
 }: Props) {
+  const content = useMemo(() => withNames(contentIn), [contentIn])
   const preset = getRestaurantPreset(presetId)
   // The editor and the live site keep overrides beside the template content
   // (content.color_overrides on the wrapper) and pass them in as a prop; older
@@ -204,6 +273,7 @@ export default function RestaurantPreview({
       })()}
 
       <Footer content={content} isDark={isDark} />
+      <CallBar content={content} isDark={isDark} />
     </div>
   )
 }
@@ -319,8 +389,8 @@ function TopBar({ content, isDark }: { content: RestaurantContent; isDark: boole
           <span>{content.hours_location.address}</span>
         </div>
         <div className="flex items-center gap-6" style={{ color: 'var(--rb-muted)' }}>
-          <a href={`tel:${content.hours_location.phone}`} className="inline-flex min-h-[44px] -my-[13px] items-center hover:opacity-80 transition">
-            {content.hours_location.phone}
+          <a href={`tel:${telOf(content.hours_location.phone)}`} className="inline-flex min-h-[44px] -my-[13px] items-center hover:opacity-80 transition">
+            <Num p={content.hours_location.phone} />
           </a>
           {content.hours_location.email ? (<>
           <span>·</span>
@@ -366,12 +436,13 @@ function NavBar({ content, isDark, view, setView }: { content: RestaurantContent
       transition={{ duration: 0.5, ease: EASE_OUT }}
     >
       <Container className="flex items-center justify-between py-5">
-        <button onClick={() => setView('home')} className="flex min-w-0 items-baseline gap-2">
+        <button onClick={() => setView('home')} className={content.brand.latin ? 'flex min-w-0 flex-col items-start text-right' : 'flex min-w-0 items-baseline gap-2'}>
           <span
-            style={{ fontFamily: 'var(--rb-heading-font)', color: 'var(--rb-text)', fontSize: '1.45rem', fontWeight: 500 }}
+            style={{ fontFamily: 'var(--rb-heading-font)', color: 'var(--rb-text)', fontSize: '1.45rem', fontWeight: 500, lineHeight: content.brand.latin ? 1.15 : undefined }}
           >
             {content.brand.name}
           </span>
+          <LatinName latin={content.brand.latin} at="nav" />
         </button>
         <nav className="hidden md:flex items-center gap-8">
           {links.map((l) => (
@@ -641,12 +712,14 @@ function SignatureDishes({ content, isDark }: { content: RestaurantContent; isDa
             // A photo only if it shows this dish. Without one the frame keeps
             // its shape, so the row still lines up, and holds the dish itself:
             // its name and description set like a printed menu card, inside a
-            // thin rule in the accent. It is never an empty panel.
+            // thin rule in the accent. It is never an empty panel. The frame is
+            // 3:4 at least and grows with the words: a fixed frame cut the
+            // description through a line on a phone (option «أ», 2026-11-30).
             const photo = shownDishPhoto(dish)
             if (!photo) return (
             <motion.div key={i} variants={staggerChild} className="group">
               <div
-                className="relative aspect-[3/4] overflow-hidden mb-5 flex flex-col items-center justify-center gap-3.5 px-[12%] py-[14%] text-center"
+                className="relative aspect-[3/4] mb-5 flex flex-col items-center justify-center gap-3.5 px-[12%] py-[14%] text-center"
                 style={{ background: 'color-mix(in srgb, var(--rb-secondary) 16%, transparent)' }}
               >
                 <span aria-hidden className="pointer-events-none absolute inset-2.5" style={{ border: '1px solid color-mix(in srgb, var(--rb-secondary) 45%, transparent)' }} />
@@ -655,7 +728,7 @@ function SignatureDishes({ content, isDark }: { content: RestaurantContent; isDa
                 </h3>
                 <span aria-hidden className="block h-px w-7 shrink-0" style={{ background: 'var(--rb-secondary)' }} />
                 {dish.description ? (
-                  <p className="line-clamp-5" style={{ color: 'var(--rb-muted)', fontSize: 'clamp(0.8rem, 2.6vw, 0.92rem)', lineHeight: 1.6 }}>{dish.description}</p>
+                  <p style={{ color: 'var(--rb-muted)', fontSize: 'clamp(0.8rem, 2.6vw, 0.92rem)', lineHeight: 1.6 }}>{dish.description}</p>
                 ) : null}
                 {dish.price ? (
                   <p style={{ color: 'var(--rb-secondary)', fontFamily: 'var(--rb-heading-font)', fontSize: '1.1rem' }}>{dish.price}</p>
@@ -674,7 +747,7 @@ function SignatureDishes({ content, isDark }: { content: RestaurantContent; isDa
                 <div className="absolute inset-0 transition" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0) 50%, rgba(0,0,0,0.45) 100%)' }} />
                 <p
                   className="absolute bottom-4 right-4 text-[0.78rem]"
-                  style={{ color: 'var(--rb-secondary)', fontFamily: 'var(--rb-heading-font)', fontSize: '1.1rem' }}
+                  style={{ color: 'var(--rb-secondary-on-photo)', fontFamily: 'var(--rb-heading-font)', fontSize: '1.1rem', textShadow: '0 1px 10px rgba(0,0,0,0.65)' }}
                 >
                   {dish.price}
                 </p>
@@ -897,8 +970,8 @@ function HoursLocation({ content, isDark }: { content: RestaurantContent; isDark
                 <p className="text-[0.72rem] uppercase mb-1" style={{ color: 'var(--rb-secondary)' }}>
                   الهاتف
                 </p>
-                <a href={`tel:${content.hours_location.phone}`} className="inline-flex min-h-[44px] -my-2.5 items-center" style={{ color: 'var(--rb-text)' }}>
-                  {content.hours_location.phone}
+                <a href={`tel:${telOf(content.hours_location.phone)}`} className="inline-flex min-h-[44px] -my-2.5 items-center" style={{ color: 'var(--rb-text)' }}>
+                  <Num p={content.hours_location.phone} />
                 </a>
               </div>
               {content.hours_location.email ? (
@@ -1358,6 +1431,7 @@ function Footer({ content, isDark }: { content: RestaurantContent; isDark: boole
             >
               {content.brand.name}
             </p>
+            <LatinName latin={content.brand.latin} at="foot" />
             <p style={{ color: 'var(--rb-muted)', lineHeight: 1.6 }} className="text-sm">
               {content.footer.tagline}
             </p>
@@ -1369,9 +1443,11 @@ function Footer({ content, isDark }: { content: RestaurantContent; isDark: boole
             <p style={{ color: 'var(--rb-text)' }} className="text-sm mb-1">
               {content.hours_location.address}
             </p>
-            <p style={{ color: 'var(--rb-muted)' }} className="text-sm">
-              {content.hours_location.phone}
-            </p>
+            {content.hours_location.phone ? (
+              <a href={`tel:${telOf(content.hours_location.phone)}`} className="inline-flex min-h-[44px] -my-2.5 items-center text-sm underline underline-offset-4" style={{ color: 'var(--rb-muted)', textDecorationColor: 'var(--rb-border)' }}>
+                <Num p={content.hours_location.phone} />
+              </a>
+            ) : null}
           </div>
           <div>
             <p className="text-[0.72rem] uppercase mb-4" style={{ color: 'var(--rb-secondary)' }}>

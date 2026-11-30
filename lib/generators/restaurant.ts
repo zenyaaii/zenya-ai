@@ -309,6 +309,7 @@ export function mergeIntoContent(input: RestaurantInput, ai: any): RestaurantCon
   const content: RestaurantContent = {
     brand: {
       name: input.brand.name,
+      ...(input.brand.latin ? { latin: input.brand.latin } : {}),
       cuisine: input.brand.cuisine,
       tagline: String(ai?.hero?.subheadline || neutralLine),
       city: input.brand.city,

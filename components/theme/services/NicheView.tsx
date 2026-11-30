@@ -554,7 +554,7 @@ a.bb-g:hover{color:var(--bb-sec)}
 .bb-vs{display:grid;gap:28px}
 @media(min-width:900px){.bb-vs:not(.one){grid-template-columns:1.3fr 1fr}}
 .bb-map{position:relative;display:block;min-height:280px;border:1px solid var(--bb-line);overflow:hidden;text-decoration:none}
-.bb-map svg{position:absolute;inset:0;width:100%;height:100%}
+.bb-map>svg{position:absolute;inset:0;width:100%;height:100%}
 .bb-map span{position:absolute;inset-inline-start:14px;bottom:14px;display:flex;gap:8px;align-items:center;background:var(--bb-bg);border:1px solid var(--bb-line2);padding:10px 14px;font-size:14px;font-weight:600}
 .bb-addr{color:var(--bb-ink2);margin:6px 0 18px}
 .bb-hours{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}

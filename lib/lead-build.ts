@@ -280,7 +280,8 @@ function buildInput(lead: Lead, kind: Tpl, f: any, g: Google, prep?: Prepared) {
   } : {}
   const email = prep?.social.facebook?.email && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(prep.social.facebook.email) ? prep.social.facebook.email : ''
   return { preset, colors, input: {
-    brand: { name, cuisine: str(f?.cuisine, 60) || lead.kind || 'مطعم', city: city.slice(0, 60), neighborhood: clean(lead.area).slice(0, 60) || undefined, restaurant_type: type },
+    // The English half of a two-language Google name, under the name on the site.
+    brand: { name, latin: [splitName(lead.name).latin].find((x) => /^[A-Za-z0-9 &'.-]{2,40}$/.test(x)) || undefined, cuisine: str(f?.cuisine, 60) || lead.kind || 'مطعم', city: city.slice(0, 60), neighborhood: clean(lead.area).slice(0, 60) || undefined, restaurant_type: type },
     location: { address: (lead.address || city).slice(0, 200), phone, email, map_link: mapUrl, hours: restaurantHours(g) },
     menu: { categories }, story: { brief },
     // The site's own booking form: every request lands in the owner's inbox.

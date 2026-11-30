@@ -2,6 +2,9 @@ import { AiClient, aiKey } from '@/lib/ai-client'
 import { AI_MODEL_FAST } from '@/lib/ai'
 import { logAiUsage } from '@/lib/ai-usage'
 import { withBuildRules } from '@/lib/build-rules'
+import { AR, squash, hasAr, hasLat, splitName } from '@/utils/name-split'
+
+export { squash, splitName }
 
 /**
  * What Google says about a place, tidied before it reaches a wizard or a
@@ -19,15 +22,6 @@ import { withBuildRules } from '@/lib/build-rules'
  * Nothing is invented: a part is kept, moved or dropped, never made up.
  */
 
-const AR = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/
-const LAT = /[A-Za-z]/
-// Bidi marks and the like that Google sprinkles into mixed text.
-const MARKS = /[​-‏‪-‮⁦-⁩﻿]/g
-
-export const squash = (s: string) => String(s ?? '').replace(MARKS, '').replace(/\s+/g, ' ').trim()
-const hasAr = (s: string) => AR.test(s)
-const hasLat = (s: string) => LAT.test(s)
-
 /** For comparing two place names: no diacritics, one alef, ة = ه, ى = ي, no «ال», lower-case Latin. */
 export function placeKey(s: string): string {
   return squash(s).toLowerCase()
@@ -37,55 +31,6 @@ export function placeKey(s: string): string {
     .replace(/^(?:محافظة|منطقة|مدينة|إمارة|امارة)\s+/, '')
     .replace(/\s+(?:governorate|province|region|city)$/, '')
     .replace(/[^\p{L}\p{N}]+/gu, '')
-}
-
-// ── names ──────────────────────────────────────────────────────────────────
-
-/**
- * Split runs of Arabic words from runs of Latin words, when a part has no
- * separator ("استديو ركن لمار للتصوير STUDIO PHOTO"). Only a clean two-run
- * part with two or more words on each side is split: "مطعم KFC" is one name.
- */
-function scriptRuns(part: string): { ar: string; latin: string } | null {
-  const words = part.split(' ')
-  const tag = words.map((w) => (hasAr(w) ? 'a' : hasLat(w) ? 'l' : 'n'))
-  const seq = tag.filter((t) => t !== 'n').join('').replace(/(.)\1+/g, '$1')
-  if (seq !== 'al' && seq !== 'la') return null
-  const firstOther = tag.findIndex((t) => t === seq[1])
-  const a = words.slice(0, firstOther).join(' ').trim(), b = words.slice(firstOther).join(' ').trim()
-  const count = (s: string, re: RegExp) => s.split(' ').filter((w) => re.test(w)).length
-  const [ar, latin] = seq === 'al' ? [a, b] : [b, a]
-  if (count(ar, AR) < 2 || count(latin, LAT) < 2) return null
-  return { ar, latin }
-}
-
-/**
- * A Google name in two languages becomes two names: the Arabic one for the
- * site, the Latin one for the English-name field. A name only in English is
- * the owner's choice and stays the name. Branch notes in brackets go.
- *
- *  "Hlaaqi Men's Salon - صالون حلاقي للرجال"           → صالون حلاقي للرجال | Hlaaqi Men's Salon
- *  "دار الشيباني للمطاعم | Dar Al-Shaibani Restaurants" → دار الشيباني للمطاعم | Dar Al-Shaibani Restaurants
- *  "استديو ركن لمار للتصوير STUDIO PHOTO"               → استديو ركن لمار للتصوير | STUDIO PHOTO
- *  "Fitness Hub"                                         → Fitness Hub | (none)
- */
-export function splitName(raw: string): { name: string; latin: string } {
-  const s = squash(raw)
-  if (!s) return { name: '', latin: '' }
-  // Brackets hold branch notes and descriptions: «(فرع العليا)», "(Juffair)".
-  const bare = squash(s.replace(/[([（][^)\]）]*[)\]）]/g, ' ')) || s
-  const parts = bare.split(/\s+[-–—]\s+|\s*[|｜/·•]\s*/).map(squash).filter(Boolean)
-  const ar: string[] = [], latin: string[] = []
-  for (const p of parts) {
-    if (hasAr(p) && hasLat(p)) {
-      const r = scriptRuns(p)
-      if (r) { ar.push(r.ar); latin.push(r.latin) } else ar.push(p)
-    } else if (hasAr(p)) ar.push(p)
-    else if (hasLat(p)) latin.push(p)
-  }
-  if (ar.length) return { name: ar[0], latin: latin[0] || '' }
-  if (latin.length) return { name: latin[0], latin: '' }
-  return { name: bare, latin: '' }
 }
 
 // ── addresses ──────────────────────────────────────────────────────────────

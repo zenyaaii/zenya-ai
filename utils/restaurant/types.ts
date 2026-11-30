@@ -82,6 +82,8 @@ export type RestaurantReservationProvider =
 export type RestaurantContent = {
   brand: {
     name: string
+    /** The English name, when it is on the sign: shown under the name in the bar and the footer. */
+    latin?: string
     cuisine: string
     tagline: string
     city: string
