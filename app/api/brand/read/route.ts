@@ -276,6 +276,9 @@ Rules:
 - Short and plain. No marketing filler that is not in the source.
 - Instagram bio and captions are the owner's own words: products, sizes, prices, scents and how things are made that the captions name count. Ignore hashtags, giveaways and greetings.
 - products: what the brand sells, up to 24, the most representative first (use the STORE PRODUCT LIST when given). Different sizes of the same product are ONE item: put the sizes in "size" ("100 مل · 50 مل") and the prices in "price" as written with the currency ("من 690 ر.س"). Never invent a price.
+- category: the product's section as the store groups it (its collection or product type, e.g. «صابون», «شموع», «عصائر»), in Arabic, 1–3 words, the same words for every product of that section. Empty if the store does not group its products.
+- latin: the product's name as the brand writes it in Latin letters, only when the brand's own name for it is in Latin letters; else empty.
+- since: the year the brand started, only if the material states it ("since 2014", "تأسست عام 2018"); else empty.
 - photo_index: the product's picture: the [IMAGE n] its store line names, else the index in IMAGES whose alt names this product, else -1. Never guess.
 - products_note: anything else the brand offers that is not a product (workshops, wholesale, gift boxes, subscriptions), one short line.
 - steps: how the product is made or reaches the customer, in order, only if described.
@@ -287,9 +290,9 @@ Rules:
 - hero_index: the index of the best wide photo for the top of the site (a real photo, not a logo, not a page of text), or -1.
 
 Answer with one JSON object:
-{"name":"","kind":"","tagline":"","intro":"","city":"","story":{"heading":"","paragraphs":[],"quote":""},
+{"name":"","kind":"","tagline":"","intro":"","city":"","since":"","story":{"heading":"","paragraphs":[],"quote":""},
 "values":[{"title":"","text":""}],"steps":[{"title":"","text":""}],"benefits":[{"title":"","text":""}],
-"products":[{"name":"","text":"","size":"","price":"","photo_index":-1}],"products_note":"",
+"products":[{"name":"","latin":"","category":"","text":"","size":"","price":"","photo_index":-1}],"products_note":"",
 "contact":{"phone":"","whatsapp":"","email":"","address":""},"logo_index":-1,"hero_index":-1,
 "found":{"website":"what you used from the site, in Arabic, one short line","pdf":"what you used from the catalogue, one short line"}}`
 
