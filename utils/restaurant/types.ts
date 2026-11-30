@@ -8,6 +8,8 @@ export type RestaurantColors = {
   text: string
   muted: string
   border: string
+  /** The brand's second colour: prices, small titles, thin rules. Absent on presets and older sites (the accent draws them). */
+  secondary?: string
 }
 
 export type RestaurantHours = {
@@ -80,6 +82,8 @@ export type RestaurantReservationProvider =
 export type RestaurantContent = {
   brand: {
     name: string
+    /** The English name, when it is on the sign: shown under the name in the bar and the footer. */
+    latin?: string
     cuisine: string
     tagline: string
     city: string

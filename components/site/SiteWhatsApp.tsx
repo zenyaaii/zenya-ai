@@ -26,7 +26,8 @@ export default function SiteWhatsApp({ href }: { href: string }) {
       tabIndex={show ? 0 : -1}
       className="fixed left-4 z-50 inline-flex h-[52px] items-center gap-2 rounded-full pe-5 ps-4 text-sm font-bold text-white transition-all duration-300 motion-reduce:transition-opacity"
       style={{
-        bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
+        // Above a template's own bottom bar on a phone (--zy-bottom-bar: the restaurant's call bar).
+        bottom: 'calc(16px + var(--zy-bottom-bar, 0px) + env(safe-area-inset-bottom, 0px))',
         background: '#25D366',
         boxShadow: '0 10px 28px rgba(0,0,0,0.25)',
         opacity: show ? 1 : 0,

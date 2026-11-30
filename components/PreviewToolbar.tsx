@@ -26,7 +26,9 @@ export default function PreviewToolbar({
   const EASE = [0.22, 1, 0.36, 1] as const
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
+    // Above a template's own bottom bar on a phone (--zy-bottom-bar: the
+    // restaurant's call bar), so the pill never covers its buttons.
+    <div className="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4" style={{ bottom: 'calc(1rem + var(--zy-bottom-bar, 0px))' }}>
       <AnimatePresence mode="wait" initial={false}>
         {hidden ? (
           <motion.button

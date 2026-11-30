@@ -36,9 +36,41 @@ async function expand(u: URL): Promise<URL> {
 
 type Target = { placeId?: string; query?: string; lat?: number; lng?: number }
 
+/**
+ * A Places id from Google's own feature id. A place id ("ChIJ…") is the
+ * feature id in a small envelope: field 1 the map cell, field 2 the place's
+ * number (its "cid"), both 8 bytes little-endian. Google accepts it with the
+ * cell left at 0, so a `?cid=` link (which carries only the number) reads too,
+ * and the details call answers with the canonical id. Checked 29 Nov 2026:
+ * «باي ريف» from its `?cid=` link, «دار الشيباني» from its share link's `ftid`.
+ */
+export function placeIdOf(cell: bigint, cid: bigint): string | undefined {
+  const max = BigInt('0xffffffffffffffff')
+  if (cid <= BigInt(0) || cid > max || cell < BigInt(0) || cell > max) return undefined
+  const le = (v: bigint) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(v); return b }
+  return Buffer.concat([Buffer.from([0x0a, 0x12, 0x09]), le(cell), Buffer.from([0x11]), le(cid)]).toString('base64url')
+}
+const big = (s: string) => { try { return BigInt(s) } catch { return undefined } }
+
 function readTarget(u: URL): Target {
   const pid = u.searchParams.get('query_place_id') || u.searchParams.get('place_id')
   if (pid) return { placeId: pid }
+  // The feature id, from a share link (`ftid=0x…:0x…`) or a full place URL (`…!1s0x…:0x…`).
+  let raw = u.pathname + u.search
+  try { raw = decodeURIComponent(raw) } catch { /* a stray % : read it as it is */ }
+  const fid = (u.searchParams.get('ftid') || '').match(/^(0x[0-9a-f]{1,16}):(0x[0-9a-f]{1,16})$/i)
+    || raw.match(/!1s(0x[0-9a-f]{1,16}):(0x[0-9a-f]{1,16})/i)
+  if (fid) {
+    const cell = big(fid[1]), cid = big(fid[2])
+    const id = cell !== undefined && cid !== undefined ? placeIdOf(cell, cid) : undefined
+    if (id) return { placeId: id }
+  }
+  // `maps.google.com/?cid=…`: the number alone (what Places hands out as a place's maps link).
+  const cid = (u.searchParams.get('cid') || '').match(/^\d{5,20}$/) ? big(u.searchParams.get('cid')!) : undefined
+  if (cid !== undefined) {
+    const id = placeIdOf(BigInt(0), cid)
+    if (id) return { placeId: id }
+  }
   const t: Target = {}
   const place = u.pathname.match(/\/maps\/place\/([^/]+)/)
   if (place) t.query = decodeURIComponent(place[1].replace(/\+/g, ' '))
@@ -60,6 +92,7 @@ async function places<T>(key: string, path: string, init: RequestInit & { fields
 }
 
 type PlaceDetails = {
+  id?: string
   displayName?: { text?: string }
   rating?: number
   userRatingCount?: number
@@ -115,10 +148,19 @@ export async function lookupGoogleReviews(
   }
   if (!placeId) throw new LookupError('not_found')
 
-  const d = await places<PlaceDetails>(key, `/places/${encodeURIComponent(placeId)}?languageCode=ar`, {
-    method: 'GET',
-    fields: 'displayName,rating,userRatingCount,googleMapsUri,reviews',
-  })
+  let d: PlaceDetails
+  try {
+    d = await places<PlaceDetails>(key, `/places/${encodeURIComponent(placeId)}?languageCode=ar`, {
+      method: 'GET',
+      fields: 'id,displayName,rating,userRatingCount,googleMapsUri,reviews',
+    })
+  } catch (e) {
+    // An id built from a link that names no real place: Google answers 400/404.
+    if (e instanceof Error && /places_(400|404)/.test(e.message)) throw new LookupError('not_found')
+    throw e
+  }
+  // The id Google answers with is the canonical one (a `?cid=` link's id carries no map cell).
+  if (d.id && /^[A-Za-z0-9_-]{10,}$/.test(d.id)) placeId = d.id
 
   const reviews = (d.reviews || [])
     .map((r) => ({

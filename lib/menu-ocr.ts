@@ -1,6 +1,7 @@
 import { AI_MODEL } from '@/lib/ai'
 import { AiClient, type ContentPart } from '@/lib/ai-client'
 import { logAiUsage } from '@/lib/ai-usage'
+import { withBuildRules } from '@/lib/build-rules'
 
 /**
  * Reading a photo of a printed menu into the wizard's menu shape. Shared by
@@ -132,7 +133,8 @@ export function mergeResults(lists: Category[][]): Category[] {
   return merged
 }
 
-const SYSTEM_PROMPT = `You are a precise menu-digitising engine for a restaurant website builder.
+// The build rules first (lib/build-rules.ts): cached with every other build step's.
+const SYSTEM_PROMPT = withBuildRules(`You are a precise menu-digitising engine for a restaurant website builder.
 You are given a photo (or half of a wide photo) of a real restaurant's printed menu.
 Your only job is to transcribe what is printed into clean structured data.
 
@@ -161,7 +163,7 @@ Return STRICT JSON only, no prose, no markdown:
       ]
     }
   ]
-}`
+}`)
 
 /**
  * How sure the read is, asked only when WE picked the photo (the menu found

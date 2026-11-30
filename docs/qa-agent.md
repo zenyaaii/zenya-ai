@@ -129,6 +129,14 @@ up to twelve examples; the penalty grows with distinct offenders and is capped.
     first visitor could read. Three or more lost lines is a finding; fewer can be
     a rotating set that stops when motion is off. `--no-motion` skips the pass.
 
+14. **«NaN» inside a name.** The leftover check once matched «Hanan», a
+    reviewer on a photo studio, as NaN. Latin leftovers are whole words, and NaN
+    is matched in its own case.
+15. **A phone menu animates in.** Pressing an item 600 ms after opening the
+    restaurant site's phone menu found no «القائمة» and reported the page as
+    unreachable. The walker waits 1.2 s, and falls back to a button's text when
+    its accessible name differs.
+
 Checks that only a person had caught before they were added: a word broken
 across two lines inside a button («اح / جز» when a long shop name squeezes the
 restaurant header; «احج / ز / جلس / تك» when it squeezes the wellness one into
@@ -149,8 +157,46 @@ ours) and then a Kuwaiti WhatsApp number (+965, fixed); Mnasati is a sales form
 behind Turnstile and reCAPTCHA. Neither can be completed without a GCC number,
 so the comparison is against their live customer sites.
 
+## The paid run: real links, the final button pressed
+
+Two scripts do what the agent never does: they paste a real business's links
+into a live wizard, answer every step, press the final button and open the
+site that comes out. Each run spends money, so run them only when a person has
+said the spend is fine (Anas, 2026-11-29). The first run is reported in
+`content/research/1-reports/2026-11-29-paid-wizard-run.md`.
+
+```bash
+# one wizard, end to end; --rehearse stops at the final button (nothing is saved)
+npm run qa:build -- --storage state.json --wizard new-barber \
+  --maps "https://www.google.com/maps/place/<name>/@<lat>,<lng>,17z" --ig "@handle" [--rehearse] [--out dir]
+# every page of a built site, through its own menu (the phone menu on a phone)
+npm run qa:pages -- --url https://beynoun.com/preview/restaurant/<id> --storage state.json
+```
+
+- `--wizard` is one of new-restaurant, new-barber, new-gym, new-beauty, new-car,
+  new-photo, new-services. Wellness has no way in (trap 11).
+- It types only what a customer must: a required field still empty after the
+  link read gets a fixed, recognisable answer (`TYPED` in the script: phone
+  +447700900123, email qa-wizard@beynoun.com, a one-line story). Anything else
+  on the site came from the links.
+- A free account builds two sites (`enforce_theme_quota`). The five niche
+  wizards (barber, gym, beauty, car, photo) build in the browser with no AI, and
+  their «معاينة موقعك» sheet is the renderer of the saved site, so
+  `--rehearse` measures it at 390 and 1440 (`peek-<width>.jpg`). What a
+  rehearsal cannot show is the save and the address.
+- `run.json` holds the link-read times, every field after the read, each step,
+  the menu found, the build time, the site at both widths and every `/api`
+  call with its status and time.
+- Cost of one run, 2026-11-29: a Google link read is two Place Details
+  (Enterprise + Atmosphere, $0.025 each) and up to ten photos ($0.007 each),
+  about $0.12 at list price; an Instagram read is $0.0023 on Apify. The
+  restaurant also reads the Maps «Menu» tab on Apify ($1.80 per 1,000 photos,
+  up to 40) and spends Sonnet reading each page. Short share links
+  (maps.app.goo.gl) are followed; `maps.google.com/?cid=` links are not read.
+
 ## What it does not do
 
-It never submits a form, presses a final build button, pastes a link into a
-wizard (that would scrape and spend), or changes anything. The real wizards are
+The agent never submits a form, presses a final build button, pastes a link
+into a wizard (that would scrape and spend), or changes anything; only the paid
+run above does, and only when it is asked to. The real wizards are
 walked with a disposable test account.

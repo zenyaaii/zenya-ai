@@ -21,6 +21,7 @@ export type RestaurantTypeId = typeof RESTAURANT_TYPE_VALUES[number]
 export const restaurantInputSchema = z.object({
   brand: z.object({
     name: z.string().min(2).max(80),
+    latin: z.string().trim().max(60).optional(),
     cuisine: z.string().min(2).max(60),
     city: z.string().min(2).max(60),
     neighborhood: z.string().max(60).optional(),

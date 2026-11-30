@@ -59,11 +59,14 @@ export async function POST(req: NextRequest) {
     try { sb = serviceClient().storage.from('theme-uploads') } catch { sb = { upload: async () => ({ error: true }), getPublicUrl: () => ({ data: { publicUrl: '' } }) } as any }
     const dir = `${user ? 'owners/' + user.id : 'demo'}/instagram/${ig.data.handle.replace(/[^A-Za-z0-9._-]/g, '')}`
     const posts = ig.photos.filter((p) => !p.logoHint)
-    const up = await Promise.all(posts.map(async (r) => {
+    // His profile picture is usually his logo: kept (never shown on its own)
+    // so his colours can be read from it.
+    const pic = ig.photos.find((p) => p.logoHint)
+    const up = await Promise.all([...posts, ...(pic ? [pic] : [])].map(async (r) => {
       try {
         const jpeg = await sharp(r.buf).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer()
         const meta = await sharp(jpeg).metadata()
-        if ((meta.width || 0) < 500 || (meta.height || 0) < 400) return null
+        if (!r.logoHint && ((meta.width || 0) < 500 || (meta.height || 0) < 400)) return null
         const path = `${dir}/${r.id}.jpg`
         const { error } = await sb.upload(path, jpeg, { contentType: 'image/jpeg', upsert: true, cacheControl: '31536000' }).catch(() => ({ error: true }))
         if (!error) return sb.getPublicUrl(path).data.publicUrl
@@ -83,7 +86,8 @@ export async function POST(req: NextRequest) {
       bio: ig.data.bio,
       captions: ig.data.captions,
       followers: ig.data.followers,
-      photos: up.filter((u): u is string => !!u),
+      photos: up.slice(0, posts.length).filter((u): u is string => !!u),
+      logo: pic ? up[posts.length] || undefined : undefined,
     })
   } catch (e) {
     console.error('[niche/social]', e instanceof Error ? e.message : e)

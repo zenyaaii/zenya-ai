@@ -27,7 +27,7 @@ export const KINDS: Record<'services' | 'restaurant' | 'wellness', { template: s
   restaurant: {
     template: 'المطعم',
     kinds: [
-      { id: 'restaurant', name: 'مطعم', hint: 'المنيو، الأطباق، الحجز' },
+      { id: 'restaurant', name: 'مطعم', hint: 'القائمة، الأطباق، الحجز' },
       { id: 'cafe', name: 'مقهى', hint: 'المشروبات، الجلسات' },
       { id: 'sweets', name: 'حلويات ومخبز', hint: 'المنتجات، طلبات المناسبات' },
     ],

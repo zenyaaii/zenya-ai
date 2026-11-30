@@ -11,6 +11,7 @@ import {
 import type { ServiceContent, ServiceNameDisplay, ServiceSocialLinks } from '@/utils/services/types'
 import { getServicePreset } from '@/utils/services/presets'
 import { splitBrandName } from '@/utils/services/brand-name'
+import { mobileOf } from '@/utils/links-first'
 import { getTypographyPreset } from '@/utils/theme-editor-typography'
 import BookingForm from '@/components/site/BookingForm'
 import NicheView from './NicheView'
@@ -150,7 +151,9 @@ function GeneralServices({
   const typo = typographyPreset ? getTypographyPreset(typographyPreset) : null
   const headingFont = `${typo?.heading_font ?? preset.heading_font}, ${ARABIC_FACE}`
   const bodyFont = `${typo?.body_font ?? preset.body_font}, ${ARABIC_FACE}`
-  const isDark = preset.id === 'graphite'
+  // Night or day is the page's own colour, not the preset's name (a site with
+  // light colours of its own on «graphite» drew dark-mode cards on white).
+  const isDark = luminanceOf(colors.background) < 0.18
   const [internalView, setInternalView] = useState<ServiceView>('home')
   const view = ((controlledView as ServiceView) || internalView)
   const go = (v: ServiceView) => {
@@ -522,8 +525,10 @@ function Header() {
   const Mark = serviceIcon(content.brand.category || '', content.brand.name || '')
   const showMark = content.brand.show_logo === true
   const cta = content.hero.primary_cta || 'تواصل معنا'
-  const { arabic, latin } = splitBrandName(content.brand.name || '')
-  const names = arabic && latin ? [arabic, latin] : [content.brand.name || '']
+  // The Latin name on the sign («خدمة أخرى» asks for it) sits beside the Arabic one, as a name written in both does.
+  const fullName = content.brand.latin && !splitBrandName(content.brand.name || '').latin ? `${content.brand.name || ''} ${content.brand.latin}` : content.brand.name || ''
+  const { arabic, latin } = splitBrandName(fullName)
+  const names = arabic && latin ? [arabic, latin] : [fullName]
 
   // Before the first measurement (the server render) the old breakpoints stand in.
   const show = {
@@ -589,7 +594,7 @@ function Header() {
             </span>
           )}
           <span className="min-w-0">
-            <BrandName name={content.brand.name} mode={content.brand.name_display} />
+            <BrandName name={fullName} mode={content.brand.name_display} />
             {content.brand.category ? (
               <span className="block truncate text-xs leading-5" style={{ color: 'var(--sv-muted)' }}>{content.brand.category}</span>
             ) : null}
@@ -1169,7 +1174,8 @@ function whatsappNumber(raw: string, strict: boolean): string | null {
 function whatsappChat(content: ServiceContent): string | null {
   const own = (content.links?.whatsapp || '').trim()
   if (/^https?:\/\//i.test(own)) return own
-  const n = whatsappNumber(own, false) || whatsappNumber(content.footer.phone || '', true)
+  // The phone only when it is a mobile: a 9200 line or a landline cannot take WhatsApp.
+  const n = whatsappNumber(own, false) || (mobileOf(content.footer.phone) ? whatsappNumber(content.footer.phone || '', true) : null)
   if (!n) return null
   return withText(`https://wa.me/${n}`, `مرحبًا ${content.brand.name}، أريد الاستفسار عن خدماتكم.`)
 }
@@ -1612,6 +1618,16 @@ function WhatsAppFloat() {
 }
 
 /* ─────────────────────────────────────────────────────────── colour */
+
+/** WCAG relative luminance of a hex colour; anything not hex counts as dark. */
+function luminanceOf(color: string): number {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((color || '').trim())
+  if (!m) return 0
+  let h = m[1]
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('')
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
 
 /** Dark ink or white, whichever reads on a solid colour. Anything not hex gets white. */
 function readableOn(color: string): string {

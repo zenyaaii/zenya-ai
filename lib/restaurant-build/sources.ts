@@ -22,6 +22,7 @@ export type RawPhoto = {
   author?: string            // Google: the contributor's name (attribution)
   caption?: string           // Instagram: the post's caption
   logoHint?: boolean         // Facebook/Instagram profile picture
+  owner?: boolean            // Google: put there by the owner himself (his menu, his professional shots)
 }
 
 export type GReview = { stars: number; text: string; who: string; when: string }
@@ -37,7 +38,7 @@ export type Place = {
   attributes: string[]
   photoRefs: { name: string; author?: string }[]
   /** Only when asked for ({ contact: true }): Google bills these fields at a higher tier. */
-  contact?: { phone?: string; address?: string; city?: string; area?: string }
+  contact?: { phone?: string; address?: string; city?: string; area?: string; region?: string; country?: string }
 }
 
 export type Social = {
@@ -84,7 +85,7 @@ export async function placeOf(placeId: string, opts: { contact?: boolean } = {})
     hoursText: d.regularOpeningHours?.weekdayDescriptions ?? [],
     periods: d.regularOpeningHours?.periods ?? [],
     reviews: (d.reviews ?? []).map((x: any) => ({
-      stars: x.rating, text: (x.text?.text ?? x.originalText?.text ?? '').trim(),
+      stars: x.rating, text: (x.originalText?.text ?? x.text?.text ?? '').trim(),
       who: x.authorAttribution?.displayName ?? '', when: x.relativePublishTimeDescription ?? '',
     })),
     attributes: ATTR.filter(([k]) => d[k] === true).map(([, ar]) => ar),
@@ -95,13 +96,17 @@ export async function placeOf(placeId: string, opts: { contact?: boolean } = {})
 
 /** The phone, the short address, and the city and district from Google's address parts. */
 function contactOf(d: any): NonNullable<Place['contact']> {
-  const parts: { longText?: string; types?: string[] }[] = d.addressComponents ?? []
+  const parts: { longText?: string; shortText?: string; types?: string[] }[] = d.addressComponents ?? []
   const of = (...types: string[]) => parts.find((c) => types.some((t) => c.types?.includes(t)))?.longText
+  const country = parts.find((c) => c.types?.includes('country'))?.shortText
   return {
     phone: d.internationalPhoneNumber || undefined,
     address: d.shortFormattedAddress || undefined,
     city: of('locality', 'postal_town', 'administrative_area_level_2') || undefined,
     area: of('sublocality_level_1', 'sublocality', 'neighborhood') || undefined,
+    // For a city Google left out (Kuwait's «1886 street 9» had none), and the country's examples.
+    region: of('administrative_area_level_1') || undefined,
+    country: country && /^[A-Z]{2}$/.test(country) ? country : undefined,
   }
 }
 
@@ -142,18 +147,25 @@ export async function apify(actor: string, input: unknown, ms: number): Promise<
 }
 
 /**
- * The photos in the «Menu» tab of the place on Google Maps. The Places API
- * gives 10 photos at most and has no menu tab, so a restaurant with 30 menu
- * pages showed us one of them (Anas, 2026-11-14). This reads the tab itself,
- * through Apify, and returns the image addresses only: they are read, never
- * stored on a site. [] when the place has no menu tab, or Apify is down.
+ * The photos the OWNER put on his place's Google Maps page («by owner»): his
+ * professional shots of dishes and rooms, his posters and, often, his own
+ * menu pages («دار الشيباني»: 4 menu pages among 16, 29 Nov 2026). They are
+ * the best photos a place has, and the first place to look for its menu
+ * (Anas, 2026-11-29: «قسم المنيو مع صاحب المحل في جوجل نفسه ... ليش ما تقرش من
+ * هناك طوالي»).
+ *
+ * Visitors' photos are never fetched for the menu: at «لبش» they were the same
+ * menu shot 39 times, read for $0.63, and Anas ruled that out for good.
+ * One Apify run, ~$0.002 a photo. [] when the owner put none, or Apify is down.
+ * The addresses are Google's: read and judged, and copied to our storage
+ * before a site may show one.
  */
-export async function googleMenuPhotos(placeId: string, max = 40): Promise<{ url: string; date?: string }[]> {
+export async function googleOwnerPhotos(placeId: string, max = 16): Promise<{ url: string; date?: string }[]> {
   if (!/^[A-Za-z0-9_-]{10,}$/.test(placeId)) return []
   const rows = await apify('solidcode~google-maps-photos-scraper', {
     // The actor stopped resolving `?q=place_id:` URLs (29 Nov 2026: «Could not identify a place», 0 photos); it takes ids directly.
     placeIds: [placeId],
-    photoCategories: ['menu'],
+    photoCategories: ['by_owner'],
     maxPhotosPerPlace: max,
     imageSize: 'large',
   }, 120_000)
@@ -161,8 +173,8 @@ export async function googleMenuPhotos(placeId: string, max = 40): Promise<{ url
   const seen = new Set<string>()
   const out: { url: string; date?: string }[] = []
   for (const x of all) {
-    if (!x || (x.category && String(x.category).toLowerCase() !== 'menu') || (x.type && x.type !== 'photo')) continue
-    // Google sizes its images in the address: ask for a size a dense page can be read at.
+    if (!x || x.uploadedByOwner === false || (x.type && x.type !== 'photo')) continue
+    // Google sizes its images in the address: ask for a size a dense menu page can be read at.
     const url = String(x.imageUrl || x.photoUrl || x.url || '').replace(/=w\d+-h\d+(-k-no)?$/, '=w2048-h2048-k-no')
     if (!/^https:\/\/[a-z0-9.-]*(googleusercontent|ggpht|gstatic)\.com\//i.test(url) || seen.has(url)) continue
     seen.add(url)
@@ -171,6 +183,54 @@ export async function googleMenuPhotos(placeId: string, max = 40): Promise<{ url
   }
   // Newest first: a menu changes, and the latest prices are the ones to keep.
   return out.sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, max)
+}
+
+/**
+ * The owner's own Google photos, fetched, for a build that looks at them with
+ * the rest on one contact sheet (the lead build). Ids o1…o16; `dates` says
+ * when each was put up, by id, so the newest menu is read first.
+ */
+export async function googleOwnerRaw(placeId: string, max = 16): Promise<{ raw: RawPhoto[]; dates: Map<string, string | undefined> }> {
+  const list = await googleOwnerPhotos(placeId, max).catch(() => [] as { url: string; date?: string }[])
+  const got = await Promise.all(list.map(async (x, i) => {
+    const buf = await fetchImage(x.url)
+    return buf ? { id: `o${i + 1}`, src: 'google' as const, url: x.url, buf, owner: true } : null
+  }))
+  return { raw: got.filter(Boolean) as RawPhoto[], dates: new Map(list.map((x, i) => [`o${i + 1}`, x.date])) }
+}
+
+/** A highlight the owner named for his menu: «القائمة», «المنيو», "Menu", «الأسعار». */
+const MENU_TRAY = /قائم|منيو|الأسعار|اسعار|أسعار|menu|price|🍽|📋/i
+
+/**
+ * His menu as he keeps it on Instagram: the highlight named for it («لبش»:
+ * "Menu", two pages, the whole current menu, Oct 2026). The second place to
+ * look, after Google (Anas, 2026-11-29). Two small Apify runs: the list of
+ * highlights (~$0.01), then the one tray (~$0.004). Photos only, newest first;
+ * their addresses expire within hours, so they are read at once, and the
+ * wizard shows the owner our copy of the pages it read (/api/menu/find).
+ */
+export async function instagramMenuHighlight(account: string, max = 6): Promise<{ url: string; date?: string; title: string }[]> {
+  const raw = String(account || '').trim()
+  const link = /instagram\.com/i.test(raw) ? raw : /^@?[A-Za-z0-9._]{2,30}$/.test(raw) ? `https://www.instagram.com/${raw.replace(/^@/, '')}/` : ''
+  for (const h of instagramHandles(link).slice(0, 2)) {
+    const trays = await apify('memo23~instagram-stories-highlights-scraper', {
+      usernames: [h], dataToScrape: 'highlights', expandHighlightItems: false, maxHighlightsPerUser: 40, compactOutput: true,
+    }, 60_000)
+    const all = trays.filter((t: any) => t?.type === 'highlight_tray' && typeof t.highlightId === 'string')
+    if (!all.length) continue
+    const tray = all.find((t: any) => MENU_TRAY.test(String(t.highlightTitle || '')))
+    if (!tray) return []
+    const items = await apify('memo23~instagram-stories-highlights-scraper', {
+      highlightIds: [tray.highlightId], maxStoriesPerHighlight: max, compactOutput: true,
+    }, 60_000)
+    return items
+      .filter((x: any) => x?.mediaType === 'photo' && /^https:\/\/[a-z0-9.-]*(cdninstagram|fbcdn)\.(com|net)\//i.test(String(x.imageUrl || '')))
+      .map((x: any) => ({ url: String(x.imageUrl), date: /^\d{4}-\d{2}/.test(String(x.takenAt || '')) ? String(x.takenAt).slice(0, 10) : undefined, title: String(tray.highlightTitle || '') }))
+      .sort((a: { date?: string }, b: { date?: string }) => (b.date || '').localeCompare(a.date || ''))
+      .slice(0, max)
+  }
+  return []
 }
 
 /** Handles as people type them are often a little off (mamai__restaurant for mamai_restaurant). */

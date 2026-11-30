@@ -15,7 +15,11 @@ import WizardShell, {
 import { DAYS_AR, DEMO_BUILT_KEY, barberInputSchema, buildBarberContent, completeness, hoursFromGoogle, type BarberGoogle } from '@/utils/services/barber'
 import { countryOfPhone, exampleFor, faqExample, tipFor } from '@/utils/services/wizard-help'
 import { KIND, type KindText, type Look, type NicheKind } from '@/utils/services/kinds'
+import { placeExample } from '@/lib/place-examples'
 import type { ServiceHoursDay } from '@/utils/services/types'
+import { calmFor, type CalmPalette } from '@/utils/colour'
+import { ltr, mobileOf } from '@/utils/links-first'
+import { BW_CSS } from './links-first-css'
 
 // The real site component, loaded only when the owner opens the live preview.
 const ServicesPreview = dynamic(() => import('@/components/theme/services/ServicesPreview'), { ssr: false })
@@ -64,8 +68,12 @@ type Nx = { offers: string[]; facilities: string[]; story: string; since: string
 
 type Form = {
   name: string; latin: string; city: string; area: string; address: string; audience: string
+  /** The country Google placed the shop in (ISO code), for the examples in empty fields. */
+  country: string
   phone: string; whatsapp: string; email: string; maps_url: string; instagram: string; tiktok: string; snapchat: string; facebook: string
   ig_photos: string[]; ig_bio: string; extra: string
+  /** His Instagram profile picture, copied to our storage: read for his colours, never shown. */
+  ig_logo: string
   links: Link[]; logo: string
   barbers: Barber[]
   services: Svc[]; currency: string
@@ -88,9 +96,9 @@ const WEEK: ServiceHoursDay[] = DAYS_AR.map((_, day) => ({ day, closed: false, p
 
 function initial(k: KindText): Form {
   return {
-    name: '', latin: '', city: '', area: '', address: '', audience: k.audiences?.[0] || '',
+    name: '', latin: '', city: '', area: '', address: '', audience: k.audiences?.[0] || '', country: '',
     phone: '', whatsapp: '', email: '', maps_url: '', instagram: '', tiktok: '', snapchat: '', facebook: '',
-    ig_photos: [], ig_bio: '', extra: '',
+    ig_photos: [], ig_bio: '', extra: '', ig_logo: '',
     links: [], logo: '',
     barbers: [{ id: nid(), name: '', role: k.ownerRole, photo: '', tags: [] }],
     services: k.defaults.map((s) => ({ ...s, price: '', id: nid() })), currency: '',
@@ -124,6 +132,8 @@ function loadDraft(key: string, k: KindText): Draft | null {
     const base = initial(k)
     // Over the defaults: a draft saved before a field existed still loads.
     const f: Form = { ...base, ...d.f, nx: { ...base.nx, ...d.f.nx } }
+    // A draft from before the calm colours chose «ليلي» or «نهاري» of his photo colours: his colours now.
+    if (f.look === 'own-day' || f.look === 'own-night') f.look = 'own'
     const g: GoogleFound | null = d.g && typeof d.g === 'object' ? d.g : null
     // A read the reload cut off is read again; one that finished stays as it ended.
     const ended = (s: unknown): Read => (s === 'ok' || s === 'fail' ? s : 'idle')
@@ -131,7 +141,7 @@ function loadDraft(key: string, k: KindText): Draft | null {
     const igState = ended(d.igState)
     return {
       f, g, gState, gMsg: gState === 'idle' ? '' : String(d.gMsg || ''), igState, igMsg: igState === 'idle' ? '' : String(d.igMsg || ''),
-      own: d.own?.day && d.own?.night ? d.own : null,
+      own: d.own?.calm?.accent ? d.own : null,
       touched: d.touched === true,
       step: Number.isInteger(d.step) && d.step > 0 ? d.step : 0,
     }
@@ -141,6 +151,9 @@ function loadDraft(key: string, k: KindText): Draft | null {
 }
 
 const intl = (v: string) => /^(\+|00)\d[\d\s-]{6,}$/.test(v.trim())
+
+/** Where his colours were read, in the words of the colour step. */
+const OWN_FROM: Record<string, string> = { menu: 'من قائمة أسعارك', social: 'من منشوراتك', logo: 'من شعارك', place: 'من صور مكانك' }
 
 /**
  * `demo`: the public try-it page (/demo/barber-build). Nobody is signed in,
@@ -152,13 +165,14 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
   const bare = k.place.replace(/^ال/, '')
   const mine = bare.replace(/ة$/, 'ت') + 'ك'
   const addOne = /ة$/.test(k.role) ? k.role : k.role + 'ًا'
-  type Pal = { background: string; surface: string; text: string; muted: string; accent: string; primary: string; border: string }
-  const [own, setOwn] = useState<{ day: Pal; night: Pal; seconds: string[] } | null>(null)
+  // His own colours in the calm system («ج · هادئ لكل المواقع», Anas
+  // 2026-11-30), and where the main one was read (his posts, his logo, his place).
+  const [own, setOwn] = useState<{ calm: CalmPalette; from: string } | null>(null)
   const lookTouched = useRef(false)
-  // The owner's own colours lead the list once his photos are measured.
-  const LOOKS = useMemo(() => own
-    ? [{ id: 'own-night', name: `ألوان ${k.place.replace(/^ال/, '')}ك · ليلي`, colors: own.night }, { id: 'own-day', name: `ألوان ${k.place.replace(/^ال/, '')}ك · نهاري`, colors: own.day }, ...k.looks]
-    : k.looks, [own, k])
+  // His own colours lead the list once they are read.
+  const LOOKS: Look[] = useMemo(() => own
+    ? [{ id: 'own', name: `ألوان ${mine}`, colors: calmFor('niche', own.calm) as Look['colors'] }, ...k.looks]
+    : k.looks, [own, k, mine])
   const lookColors = () => {
     const l = LOOKS.find((x) => x.id === f.look) || LOOKS[0]
     return f.accent2 ? { ...l.colors, accent2: f.accent2 } : l.colors
@@ -257,9 +271,13 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
       setGState('ok')
       setF((p) => ({
         ...p,
+        // The Arabic name is the site's name; the English half of a two-language Google name goes to «الاسم بالإنجليزية».
         name: p.name || j.name || '',
+        latin: p.latin || j.latin || '',
+        country: j.contact?.country || p.country,
         phone: p.phone || j.contact?.phone || '',
-        whatsapp: p.whatsapp || (j.contact?.phone && /^\+/.test(j.contact.phone) ? j.contact.phone : ''),
+        // A mobile only: a 9200 line or a landline cannot take WhatsApp.
+        whatsapp: p.whatsapp || mobileOf(j.contact?.phone),
         address: p.address || j.contact?.address || '',
         city: p.city || j.contact?.city || '',
         area: p.area || j.contact?.area || '',
@@ -296,7 +314,7 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
         return
       }
       setIgState('ok')
-      setF((p) => ({ ...p, ig_photos: j.photos || [], ig_bio: j.bio || '' }))
+      setF((p) => ({ ...p, ig_photos: j.photos || [], ig_bio: j.bio || '', ig_logo: typeof j.logo === 'string' ? j.logo : '' }))
       setIgMsg(j.photos?.length ? `وجدنا ${j.photos.length} صور في حسابك. اختر منها في خطوة الصور.` : 'وجدنا الحساب، لكن بلا صور نستطيع استعمالها.')
     } catch { setIgState('fail'); setIgMsg('تعذّر قراءة الحساب الآن. تابع بدونه.') }
   }
@@ -314,7 +332,9 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
 
-  const country = countryOfPhone(f.phone || f.whatsapp)
+  const country = f.country || countryOfPhone(f.phone || f.whatsapp)
+  // Examples in the empty fields from his own country (a Doha salon was shown a Jordanian number).
+  const ex = placeExample(country)
   const tip = (q: string) => { const t = tipFor(kind, q, country); return t ? <TipLine text={t} /> : null }
 
   const services = f.services.filter((s) => s.on && s.name.trim())
@@ -330,27 +350,34 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
     return all.filter((u, i) => all.indexOf(u) === i)
   }, [f.google_photos, f.hidden, f.uploads])
 
-  // Measure the owner's photos (the hero first) for his own colours. The pixels
-  // decide; no AI is called. A light first look means a day kind.
-  const measureKey = [photos.includes(f.hero) ? f.hero : '', ...photos].filter(Boolean).slice(0, 4).join('|')
+  // The chosen look's own second colour: his colours carry one.
+  const lookSecond = (LOOKS.find((x) => x.id === f.look) || LOOKS[0]).colors.accent2 || ''
+  // His own colours, read from his sources in Anas's order (2026-11-30):
+  // his designed posts and profile picture, his logo, then his place; never
+  // one photo alone (lib/build/brand-colors). The pixels decide; no AI.
+  const placePhotos = photos.filter((u) => !f.ig_photos.includes(u))
+  const colourAsk = JSON.stringify({
+    social: f.ig_photos.slice(0, 8),
+    logo: [f.logo, f.ig_logo].filter(Boolean),
+    place: [placePhotos.includes(f.hero) ? f.hero : '', ...placePhotos].filter((u, i, all) => u && all.indexOf(u) === i).slice(0, 4),
+  })
   useEffect(() => {
-    if (!measureKey) return
+    const ask = JSON.parse(colourAsk) as Record<string, string[]>
+    if (!Object.values(ask).some((v) => v.length)) return
     const ctl = new AbortController()
     const t = setTimeout(() => {
-      fetch('/api/niche/colors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photos: measureKey.split('|') }), signal: ctl.signal })
-        .then((r) => (r.ok ? r.json() : null))
+      fetch('/api/niche/colors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: colourAsk, signal: ctl.signal })
+        .then((r) => (r.ok || r.status === 422 ? r.json() : null))
         .then((j) => {
-          if (!j?.day || !j?.night) return
-          setOwn({ day: j.day, night: j.night, seconds: Array.isArray(j.seconds) ? j.seconds : [] })
-          if (!lookTouched.current) {
-            const light = (() => { const h = k.looks[0].colors.background.replace('#', ''); const n = parseInt(h, 16); return ((n >> 16) & 255) + ((n >> 8) & 255) + (n & 255) > 384 })()
-            setF((p) => ({ ...p, look: light ? 'own-day' : 'own-night' }))
-          }
+          if (!j) return
+          if (!j.calm?.accent) { setOwn(null); return }
+          setOwn({ calm: j.calm, from: String(j.roles?.from?.primary || '') })
+          if (!lookTouched.current) setF((p) => ({ ...p, look: 'own' }))
         })
-        .catch(() => { /* no own colours: the fixed looks stay */ })
+        .catch(() => { /* aborted, or no colour of his own: the fixed looks stay */ })
     }, 600)
     return () => { clearTimeout(t); ctl.abort() }
-  }, [measureKey, k])
+  }, [colourAsk])
 
   function payload() {
     const hero = photos.includes(f.hero) ? f.hero : photos[0]
@@ -359,7 +386,7 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
       kind,
       name: f.name.trim(), latin: f.latin.trim() || undefined, city: f.city.trim(), area: f.area.trim() || undefined,
       address: f.address.trim() || undefined, audience: f.audience || undefined, phone: f.phone.trim(),
-      whatsapp: f.whatsapp.trim() || (intl(f.phone) ? f.phone.trim() : undefined), email: f.email.trim() || undefined,
+      whatsapp: f.whatsapp.trim() || mobileOf(f.phone) || undefined, email: f.email.trim() || undefined,
       maps_url: f.maps_url.trim() || undefined, instagram: f.instagram.trim() || undefined,
       links: [...socialLinks(f), ...f.links.filter((l) => l.url.trim()).map((l) => ({ label: l.label.trim(), url: /^https?:\/\//.test(l.url.trim()) ? l.url.trim() : 'https://' + l.url.trim() }))].slice(0, 10),
       barbers: barbers.map((b) => ({ name: b.name.trim(), role: b.role.trim() || undefined, photo: b.photo || undefined, tags: b.tags })),
@@ -522,7 +549,7 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
   if (gState === 'ok' && g) {
     const gp = f.google_photos.length
     if (g.name) readList.push({ what: 'الاسم', from: 'من جوجل', where: 'تحت في «بيانات ' + k.place + '»' })
-    if (g.contact?.phone) readList.push({ what: 'الهاتف', from: 'من جوجل', where: g.contact.phone })
+    if (g.contact?.phone) readList.push({ what: 'الهاتف', from: 'من جوجل', where: ltr(g.contact.phone) })
     if (g.contact?.address) readList.push({ what: 'العنوان', from: 'من جوجل', where: g.contact.address })
     if (g.periods?.length) readList.push({ what: 'أوقات الدوام', from: 'من جوجل', where: 'في خطوة الحجز والأوقات، عدّلها هناك' })
     if (g.reviews?.length) readList.push({ what: `${g.reviews.length.toLocaleString('ar')} تقييمات بأسماء كاتبيها`, from: 'من جوجل', where: 'في قسم آراء الزبائن' })
@@ -611,19 +638,19 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
                 <Input dir="ltr" value={f.latin} onChange={(e) => up('latin', e.target.value)} placeholder="Name on the sign" />
               </Field>
               <Field label="المدينة" required>
-                <Input value={f.city} onChange={(e) => up('city', e.target.value)} placeholder="عمّان" />
+                <Input value={f.city} onChange={(e) => up('city', e.target.value)} placeholder={ex.city} />
               </Field>
               <Field label="الحي أو المنطقة">
-                <Input value={f.area} onChange={(e) => up('area', e.target.value)} placeholder="تلاع العلي" />
+                <Input value={f.area} onChange={(e) => up('area', e.target.value)} placeholder={ex.area} />
               </Field>
               <Field label="العنوان" wide>
-                <Input value={f.address} onChange={(e) => up('address', e.target.value)} placeholder="شارع عبدالله العزب، تلاع العلي" />
+                <Input value={f.address} onChange={(e) => up('address', e.target.value)} placeholder={ex.address} />
               </Field>
               <Field label="الهاتف" required>
-                <Input dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => up('phone', e.target.value)} placeholder="+962 79 752 7688" />
+                <Input dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => up('phone', e.target.value)} placeholder={ex.phone} />
               </Field>
-              <Field label="واتساب" hint="بمفتاح الدولة، مثل ‎+962. يصل إليه طلب الحجز وسؤال السعر.">
-                <Input dir="ltr" inputMode="tel" value={f.whatsapp} onChange={(e) => up('whatsapp', e.target.value)} placeholder="+962 79 752 7688" />
+              <Field label="واتساب" hint={`بمفتاح الدولة، مثل ‎${ex.phone.split(' ')[0]}. يصل إليه طلب الحجز وسؤال السعر.`}>
+                <Input dir="ltr" inputMode="tel" value={f.whatsapp} onChange={(e) => up('whatsapp', e.target.value)} placeholder={ex.phone} />
               </Field>
             </Grid>
           </Block>
@@ -796,7 +823,7 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
             <AddButton onClick={() => up('services', [...f.services, { id: nid(), on: true, name: '', price: '', duration: '' }])}>أضف خدمة</AddButton>
           </Block>
           <Field label="العملة" hint="تُكتب بعد كل سعر.">
-            <Input value={f.currency} onChange={(e) => up('currency', e.target.value)} placeholder="د.أ" />
+            <Input value={f.currency} onChange={(e) => up('currency', e.target.value)} placeholder={ex.currency} />
           </Field>
           {X?.perks && services.length ? (
             <Block title={`ماذا يشمل كل ${k.services === 'الاشتراكات' ? 'اشتراك' : 'خدمة'}؟`} optional hint="سطر لكل ميزة. الفارغ لا يظهر.">
@@ -1003,12 +1030,12 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
                 </button>
               ))}
             </div>
-            {own ? <p className="bw-note">أوّل لونين أخذناهما من صورك.</p> : null}
+            {own ? <p className="bw-note">{OWN_FROM[own.from] ? `أخذنا «ألوان ${mine}» ${own.from === 'place' ? `من صور ${mine}` : OWN_FROM[own.from]}، لا من صورة واحدة: ` : `«ألوان ${mine}»: `}صفحة بيضاء، ولونك على الأزرار، ولونك الثاني على الأسعار والعناوين الصغيرة.</p> : null}
             <div className="bw-sec">
               <b>لون ثانٍ <span className="bw-from">اختياري</span></b>
               <div className="bw-sw" role="radiogroup" aria-label="لون ثانٍ">
-                {['', ...(own?.seconds || []), ...k.looks.map((l) => l.colors.accent)].filter((c, i, all) => all.indexOf(c) === i).slice(0, 6).map((c) => (
-                  <button key={c || 'none'} type="button" role="radio" aria-checked={f.accent2 === c} aria-label={c ? `لون ${c}` : 'بدون لون ثانٍ'} onClick={() => up('accent2', c)} className="bw-swb" style={c ? { background: c } : undefined}>{c ? '' : '—'}</button>
+                {['', ...k.looks.map((l) => l.colors.accent)].filter((c, i, all) => all.indexOf(c) === i && (!c || c !== lookSecond)).slice(0, 6).map((c) => (
+                  <button key={c || 'none'} type="button" role="radio" aria-checked={f.accent2 === c} aria-label={c ? `لون ${c}` : lookSecond ? 'لون الشكل الثاني' : 'بدون لون ثانٍ'} onClick={() => up('accent2', c)} className="bw-swb" style={c || lookSecond ? { background: c || lookSecond } : undefined}>{c || lookSecond ? '' : '—'}</button>
                 ))}
               </div>
             </div>
@@ -1089,7 +1116,7 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
           </div>
         </div>, document.body,
       ) : null}
-      <style dangerouslySetInnerHTML={{ __html: '.bw-g{display:flex;gap:8px}.bw-gbtn{flex:0 0 auto}.bw-found{display:flex;gap:12px;align-items:center;margin-top:12px;padding:10px;border-radius:14px;border:1px solid var(--line,rgba(127,127,127,.2));background:rgba(127,127,127,.06)}.bw-found img,.bw-found-ph{width:64px;height:64px;border-radius:10px;object-fit:cover;flex:0 0 auto;display:grid;place-items:center;font-size:26px;background:rgba(127,127,127,.15)}.bw-found div{display:grid;gap:2px;min-width:0}.bw-found b{font-size:16.5px}.bw-found small{opacity:.75;font-size:14.5px}.bw-stars{color:#E8B04B;font-size:15px}.bw-logo{width:120px}.bw-cls{display:grid;grid-template-columns:minmax(0,1fr) 120px minmax(0,1.4fr) auto;gap:8px;align-items:center}@media(max-width:640px){.bw-cls{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;padding-bottom:10px;border-bottom:1px solid var(--line,rgba(127,127,127,.15))}.bw-cls>input:nth-of-type(2){grid-column:1/3;grid-row:2}}.bw-from{font-weight:500;opacity:.7;font-size:12.5px;margin-inline-start:6px}.bw-strip{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding-bottom:4px}.bw-strip img{width:84px;height:84px;object-fit:cover;border-radius:10px;flex:0 0 auto}.bw-tip{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--violet,#E2532A) 9%,transparent);border:1px solid color-mix(in srgb,var(--violet,#E2532A) 22%,transparent);font-size:14.5px;line-height:1.7}.bw-tip b{flex:0 0 auto}.bw-ex{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-size:13.5px;opacity:.85}.bw-ex button{all:unset;cursor:pointer;font-weight:700;color:var(--violet,#E2532A);text-decoration:underline;text-underline-offset:3px}.bw-ex button:focus-visible{outline:2px solid var(--violet,#E2532A);outline-offset:2px}.bw-meter{height:10px;border-radius:99px;background:rgba(127,127,127,.18);overflow:hidden}.bw-meter i{display:block;height:100%;border-radius:99px;background:var(--violet,#E2532A);transition:width .4s}.bw-src{list-style:none;margin:0;padding:0;display:grid;gap:8px}.bw-src li{display:grid;gap:2px;padding:10px 14px;border-radius:12px;border:1px solid var(--line,rgba(127,127,127,.22))}.bw-src b{font-size:14.5px}.bw-src span{font-size:14px;opacity:.8}.bw-note{font-size:13.5px;opacity:.75;margin:8px 0 0}.bw-sec{display:grid;gap:8px;margin-top:14px}.bw-sec b{font-size:14.5px}.bw-sw{display:flex;gap:10px;flex-wrap:wrap}.bw-swb{all:unset;cursor:pointer;box-sizing:border-box;width:40px;height:40px;border-radius:99px;display:grid;place-items:center;border:1px solid rgba(127,127,127,.35);font-weight:700}.bw-swb[aria-checked=true]{box-shadow:0 0 0 2px var(--card,#fff),0 0 0 4px var(--acc,#E2532A)}.bw-swb:focus-visible{outline:2px solid var(--acc,#E2532A);outline-offset:3px}.bw-lr-tick{color:var(--acc,#E2532A);font-weight:700}.bw-lrow{display:grid;gap:8px}.bw-lr{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;min-height:56px;padding:10px 16px;border-radius:14px;border:1px solid var(--line,rgba(127,127,127,.22));background:var(--card2,rgba(127,127,127,.05))}.bw-lr[aria-checked=true]{border-color:var(--acc,#E2532A);box-shadow:0 0 0 1px var(--acc,#E2532A)}.bw-lr-dots{display:flex}.bw-lr-dots i{width:26px;height:26px;border-radius:99px;border:2px solid var(--card,#fff);margin-inline-start:-8px;box-shadow:0 0 0 1px rgba(127,127,127,.25)}.bw-lr-dots i:first-child{margin-inline-start:0}.bw-peek{position:fixed;z-index:60;inset-inline-start:50%;transform:translateX(50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));display:inline-flex;gap:8px;align-items:center;min-height:46px;padding:0 20px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:#16130f;color:#f6f1ea;font:600 15px inherit;box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:pointer}[dir=ltr] .bw-peek{transform:translateX(-50%)}.bw-peek span{color:#E2532A}.bw-sheet{position:fixed;inset:0;z-index:2147483000;background:#0b0b0b;overflow:auto;overscroll-behavior:contain}.bw-sheet-top{position:sticky;top:0;z-index:30;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px max(14px,env(safe-area-inset-left,0px));background:#16130f;color:#f6f1ea;font-size:14.5px;border-bottom:1px solid rgba(255,255,255,.12)}.bw-sheet-top button{min-height:40px;padding:0 16px;border-radius:999px;border:0;background:#f6f1ea;color:#16130f;font-weight:700;cursor:pointer}.bw-sheet-site{position:relative}.zb-root{padding-bottom:72px}.bw-svc{display:grid;grid-template-columns:auto minmax(0,1.4fr) minmax(0,1.6fr) auto;gap:8px;align-items:center}.bw-pd{display:grid;grid-template-columns:1fr 1fr;gap:8px}.bw-svc .zb-chip.zb-toggle{padding-inline:10px}@media(max-width:640px){.bw-svc{grid-template-columns:auto minmax(0,1fr) auto;row-gap:6px;padding-bottom:10px;border-bottom:1px solid var(--line,rgba(127,127,127,.15))}.bw-pd{grid-column:2/3;grid-row:2}}' }} />
+      <style dangerouslySetInnerHTML={{ __html: BW_CSS }} />
     </>
   )
 }

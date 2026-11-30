@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { anthropicOutage, noteDown, noteUp, OutageError } from '@/lib/service-health'
+import { BUILD_RULES } from '@/lib/build-rules'
 
 /**
  * The one door every AI call in the app goes through. Claude, behind the
@@ -15,7 +16,9 @@ import { anthropicOutage, noteDown, noteUp, OutageError } from '@/lib/service-he
  *    JSON object, and the answer is trimmed to that object (no fences, no prose);
  *  - sampling knobs (temperature, penalties, seed) are dropped: the current
  *    models choose their own sampling and reject non-default values;
- *  - usage is reported as prompt/completion/total tokens for lib/ai-usage.
+ *  - usage is reported as prompt/completion/total tokens for lib/ai-usage;
+ *  - a system prompt that starts with the build rules (lib/build-rules.ts) is
+ *    cached (see systemBlocks).
  *
  * Needs ANTHROPIC_API_KEY on the server.
  */
@@ -68,6 +71,26 @@ function toBlocks(content: string | ContentPart[]): string | Anthropic.ContentBl
   return content.map((p) => (p.type === 'text' ? { type: 'text' as const, text: p.text } : imageBlock(p.image_url.url)))
 }
 
+/**
+ * The system prompt, as Claude's system blocks. Every step of a site build
+ * starts with the same build rules (withBuildRules): they are cached for five
+ * minutes on their own, so the photo judge, the menu reader, the copywriter
+ * and the visitor share one copy, and a step's own instructions are cached
+ * after them, so a menu read page after page pays for them once. A cached
+ * read costs a twentieth of a fresh one. Build prompts keep their system
+ * text fixed and put what changes in the user message, so the cache holds.
+ * Other calls are sent as they always were.
+ */
+function systemBlocks(text: string): string | Anthropic.TextBlockParam[] {
+  if (!text.startsWith(BUILD_RULES)) return text
+  const mark = { type: 'ephemeral' as const }
+  const rest = text.slice(BUILD_RULES.length).trim()
+  return [
+    { type: 'text', text: BUILD_RULES, cache_control: mark },
+    ...(rest ? [{ type: 'text' as const, text: rest, cache_control: mark }] : []),
+  ]
+}
+
 /** Which knobs each model accepts: the small model may switch thinking off; the main one thinks only between tool calls (none here). */
 function modelOptions(model: string): Pick<Anthropic.MessageCreateParamsNonStreaming, 'thinking' | 'output_config'> {
   if (/haiku/i.test(model)) return { thinking: { type: 'disabled' }, output_config: { effort: 'medium' } }
@@ -97,7 +120,7 @@ export class AiClient {
           res = await this.client.messages.create({
             model: p.model,
             max_tokens: p.max_tokens ?? 4000,
-            ...(system.length ? { system: system.join('\n\n') } : {}),
+            ...(system.length ? { system: systemBlocks(system.join('\n\n')) } : {}),
             messages,
             ...modelOptions(p.model),
           }, opts)
