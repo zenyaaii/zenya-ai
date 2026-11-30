@@ -33,12 +33,20 @@ export type RestaurantView = 'home' | 'menu' | 'gallery' | 'visit' | 'about' | '
  * saved before them keeps both in the name («دار الشيباني للمطاعم | Dar
  * Al-Shaibani Restaurants»): it is split here, so every place on the site
  * shows the Arabic name and the English one sits under it in the bar and the
- * footer (Anas, 2026-11-30, option «أ»).
+ * footer (Anas, 2026-11-30, option «أ»). The copyright line was written with
+ * the whole name, so it takes the Arabic one too.
  */
 function withNames(content: RestaurantContent): RestaurantContent {
-  const s = splitName(content.brand?.name || '')
+  const full = content.brand?.name || ''
+  const s = splitName(full)
   if (!s.latin && !content.brand?.latin) return content
-  return { ...content, brand: { ...content.brand, name: s.latin ? s.name : content.brand.name, latin: content.brand.latin || s.latin } }
+  const name = s.latin ? s.name : full
+  const legal = content.footer?.legal
+  return {
+    ...content,
+    brand: { ...content.brand, name, latin: content.brand.latin || s.latin },
+    ...(s.latin && legal?.includes(full) ? { footer: { ...content.footer, legal: legal.replace(full, name) } } : {}),
+  }
 }
 
 const telOf = (p: string) => p.replace(/[^\d+]/g, '')
