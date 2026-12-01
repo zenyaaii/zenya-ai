@@ -11,6 +11,7 @@ import { restaurantInputSchema, type RestaurantInput } from '@/utils/restaurant/
 import type { RestaurantContent } from '@/utils/restaurant/types'
 import { RESTAURANT_MOCK_CONTENT } from '@/utils/restaurant/mock-content'
 import { waHref } from '@/lib/site-switches'
+import { dropRepeats } from '@/lib/menu-match'
 import { NO_REVIEWS_RULE, cleanOwnerReviews, countOf, ratingBrief, starsOf, unlessRatingClaim } from '@/lib/owner-reviews'
 
 
@@ -62,7 +63,7 @@ export function parseJsonSafe(raw: string): any {
 }
 
 export function buildPrompt(input: RestaurantInput) {
-  const menuText = input.menu.categories
+  const menuText = dropRepeats(input.menu.categories)
     .map(
       (cat) =>
         `${cat.name}${cat.description ? ` — ${cat.description}` : ''}\n` +
@@ -219,7 +220,8 @@ export function mergeIntoContent(input: RestaurantInput, ai: any): RestaurantCon
     }
   }
 
-  const menuCategories = input.menu.categories.map((cat, ci) => ({
+  // A dish read twice at one price is shown once (lib/menu-match dropRepeats).
+  const menuCategories = dropRepeats(input.menu.categories).map((cat, ci) => ({
     id: `cat-${ci}-${cat.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30)}`,
     name: cat.name,
     description: cat.description,

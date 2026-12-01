@@ -26,12 +26,12 @@ import { RESTAURANT_PRESETS } from "@/utils/restaurant/presets"
 import { placeExample } from "@/lib/place-examples"
 import type { RestaurantColors } from "@/utils/restaurant/types"
 import { calmFor, inkOn, type CalmPalette } from "@/utils/colour"
-import { ltr, mobileOf } from "@/utils/links-first"
+import { kindOf, ltr, mobileOf } from "@/utils/links-first"
 import { hoursFromGoogle, type BarberGoogle } from "@/utils/services/barber"
 import type { RestaurantInput, RestaurantTypeId } from "@/utils/restaurant/input"
 import ImageUploadField from "@/components/ImageUploadField"
 import MenuImageAnalyzer, { mergeExtracted, type ExtractedCategory, type MenuApplyMode } from "@/components/restaurant/MenuImageAnalyzer"
-import { sameDish } from "@/lib/menu-match"
+import { dropRepeats, sameDish } from "@/lib/menu-match"
 import DevFillButton from "@/components/DevFillButton"
 import ExampleFillButton from "@/components/ExampleFillButton"
 import GenerationOverlay from "@/components/GenerationOverlay"
@@ -254,7 +254,7 @@ function restaurantHours(periods: NonNullable<BarberGoogle["periods"]>): Hour[] 
 /** The style presets with their Arabic names and words (the home page keeps the English ones). */
 const PRESETS_AR = RESTAURANT_PRESETS.map((p) => ({ ...p, name: p.ar.name, vibe: p.ar.vibe, description: p.ar.description }))
 
-type GoogleFound = BarberGoogle & { place_id?: string; name?: string; latin?: string; photos?: string[]; owner_photos?: string[]; contact?: { phone?: string; address?: string; city?: string; area?: string; country?: string } }
+type GoogleFound = BarberGoogle & { place_id?: string; name?: string; latin?: string; type?: string; photos?: string[]; owner_photos?: string[]; contact?: { phone?: string; address?: string; city?: string; area?: string; country?: string } }
 
 /** «مثال» lines per kind of place: one tap takes it, then the owner edits it. */
 const EXAMPLES: Record<"restaurant" | "cafe" | "sweets", { story: string; chef: string; note: string; press: string }> = {
@@ -506,6 +506,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
           // The Arabic name is the site's name; the English half of a two-language name is kept beside it.
           brand_name: p.brand_name || found.name || "",
           brand_latin: p.brand_latin || found.latin || "",
+          // Google's own words for the place («مطعم لبناني»), when they say more than «مطعم».
+          cuisine: p.cuisine || kindOf(found.type),
           country: found.contact?.country || p.country,
           phone: p.phone || found.contact?.phone || "",
           whatsapp: p.whatsapp || mobileOf(found.contact?.phone),
@@ -675,6 +677,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
       setTidying(false)
       if (Array.isArray(t?.categories) && itemsIn(t.categories)) chosen = t.categories
     }
+    // One page can print a dish twice («سلطة يونانية» in the 1 December run): one copy, unless the prices differ.
+    chosen = dropRepeats(chosen)
     const taken = new Set<string>()
     const dressed = chosen.map((c) => ({
       ...c,

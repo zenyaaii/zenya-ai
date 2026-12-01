@@ -15,7 +15,7 @@ import AiContentDisclaimer from '@/components/AiContentDisclaimer'
 import { generateErrorText } from '@/lib/generate-error'
 import OwnerReviewsFields, { reviewsPayload, reviewsUrlOf, validReviewsOf, type ReviewDraft, type ReviewsForm } from '@/components/zenya/build/OwnerReviewsFields'
 import { calmFor, type CalmPalette } from '@/utils/colour'
-import { hoursLine, ltr, mobileOf } from '@/utils/links-first'
+import { hoursLine, kindOf, ltr, mobileOf } from '@/utils/links-first'
 import { BW_CSS } from '@/components/zenya/build/links-first-css'
 import NicheWizard from '@/components/zenya/build/NicheWizard'
 import { isLiveKind } from '@/utils/services/kinds'
@@ -414,6 +414,11 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
         brand_name: p.brand_name || j.name || '',
         brand_latin: p.brand_latin || j.latin || '',
         category: p.category || j.type || '',
+        // His links carry no list of services, and the build needs one: Google's
+        // word for the place starts it («مغسلة ملابس»), for him to rename (paid
+        // re-run 2026-12-01). Never over a service he wrote.
+        services: p.services.some((x) => x.name.trim()) || !kindOf(j.type) ? p.services
+          : [{ ...(p.services[0] || { id: newId(), description: '', price_from: '', badge: '' }), name: kindOf(j.type) }, ...p.services.slice(1)],
         city: p.city || j.contact?.city || '',
         region: p.region || j.contact?.area || '',
         address: p.address || j.contact?.address || '',
@@ -861,6 +866,9 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
       note: 'أضف خدمة واحدة على الأقل.',
       body: (
         <Grid>
+          {kindOf(form.google?.type) && form.services[0]?.name === kindOf(form.google?.type) ? (
+            <Notice tone="accent">كتبنا أول خدمة من وصف نشاطك في جوجل: «{kindOf(form.google?.type)}». سمّها كما تسمّيها لزبائنك، وأضف خدماتك الأخرى.</Notice>
+          ) : null}
           <Block>
             <div className="zb-list">
               {form.services.map((s, i) => (

@@ -80,6 +80,18 @@ export function cleanAddress(addr: string | undefined, ctx: { city?: string; are
   return (withoutArea.length ? withoutArea : kept).join('، ')
 }
 
+/**
+ * The last word on an address: a part still in Latin letters once the model
+ * has had its turn goes, when an Arabic part is left to show. The paid re-run
+ * of 2026-12-01 kept «43 Nuija، 330 شارع روضة الخيل» for a barber: a word the
+ * model could not write in Arabic, on an Arabic site.
+ */
+export function arabicPartsOnly(addr: string): string {
+  const parts = squash(addr).split(/\s*[،,]\s*/).filter(Boolean)
+  const ar = parts.filter((p) => hasAr(p))
+  return ar.length && ar.length < parts.length ? ar.join('، ') : squash(addr)
+}
+
 /** «محافظة جدة» → «جدة»; "Riyadh Province" → "Riyadh". */
 export function cleanCity(c: string | undefined): string {
   return squash(c || '')
@@ -201,5 +213,5 @@ export async function tidyGoogle(raw: GoogleRaw, opts: { ai?: AiClient | null; u
       console.error('[google-tidy]', e instanceof Error ? e.message : e)
     }
   }
-  return { name, latin, address, city, area, country: raw.country || undefined }
+  return { name, latin, address: arabicPartsOnly(address), city, area, country: raw.country || undefined }
 }
