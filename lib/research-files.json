@@ -110,6 +110,17 @@
   "size": 20618
  },
  {
+  "p": "1-reports/2026-12-01-nabd-template-qa.md",
+  "group": "1-reports",
+  "sub": null,
+  "name": "2026-12-01-nabd-template-qa.md",
+  "date": "2026-12-01",
+  "ext": "md",
+  "kind": "nabd-template-qa",
+  "heading": "قالب «نبض» للعلامات التجارية: فحص كامل بخمس علامات حقيقية",
+  "size": 7482
+ },
+ {
   "p": "1-reports/2026-12-01-security-scan.md",
   "group": "1-reports",
   "sub": null,

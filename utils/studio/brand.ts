@@ -20,7 +20,16 @@ const s = (max: number) => z.string().trim().max(max)
 const opt = (max: number) => s(max).optional()
 
 export const brandItem = z.object({ title: s(80), text: opt(400), photo: opt(600) })
-export const brandProduct = z.object({ name: s(80), text: opt(300), size: opt(40), price: opt(40), photo: opt(600) })
+export const brandProduct = z.object({
+  name: s(80), text: opt(300), size: opt(40), price: opt(40), photo: opt(600),
+  /** «نبض»: more pictures of the same product, and the shelf it sits on («شوربات»). */
+  photos: z.array(s(600)).max(6).optional(),
+  category: opt(40),
+  /** A second, Latin name as printed on the pack. */
+  latin: opt(80),
+  /** The product's own page in the brand's store, if it has one. */
+  link: opt(400),
+})
 
 export const brandInputSchema = z.object({
   name: s(60).min(2),
@@ -28,6 +37,8 @@ export const brandInputSchema = z.object({
   tagline: opt(140),
   intro: opt(400),
   city: opt(80),
+  /** The year the brand started, shown as «منذ 2014». */
+  since: opt(12),
   story: z.object({
     heading: opt(120),
     paragraphs: z.array(s(900)).max(4).default([]),
@@ -38,7 +49,7 @@ export const brandInputSchema = z.object({
   values: z.array(brandItem).max(6).default([]),
   steps: z.array(brandItem).max(6).default([]),
   benefits: z.array(brandItem).max(10).default([]),
-  products: z.array(brandProduct).max(24).default([]),
+  products: z.array(brandProduct).max(120).default([]),
   products_note: opt(300),
   timeline: z.array(z.object({ year: s(12), text: s(200) })).max(10).default([]),
   team: z.array(z.object({ name: s(60), role: opt(80), photo: opt(600) })).max(12).default([]),
@@ -55,20 +66,28 @@ export const brandInputSchema = z.object({
   photos: z.object({ hero: opt(600), story: opt(600), gallery: z.array(s(600)).max(16).default([]) }).default({ gallery: [] }),
   logo: opt(600),
   /** The site's design: «موسم» (tropic, photos first) or «رفّ» (shelf, products first). */
-  design: z.enum(['tropic', 'shelf']).optional(),
+  design: z.enum(['tropic', 'shelf', 'pulse']).optional(),
+  /** «نبض»: the one product the home page stops on, its contents and its numbers. */
+  highlight: z.object({
+    product: z.number().int().min(0).optional(),
+    heading: opt(80),
+    points: z.array(s(80)).max(8).default([]),
+    stats: z.array(z.object({ value: s(12), label: s(40) })).max(4).default([]),
+  }).optional(),
 })
 
 export type BrandInput = z.infer<typeof brandInputSchema>
 
 export type BrandContent = {
   v: 2
-  brand: { name: string; kind?: string; tagline?: string; intro?: string; city?: string; logo?: string }
+  brand: { name: string; kind?: string; tagline?: string; intro?: string; city?: string; logo?: string; since?: string }
   hero: { photo?: string }
   story: { heading: string; paragraphs: string[]; quote?: string; signature?: string; role?: string; photo?: string }
   values: { heading: string; items: { title: string; text?: string }[] }
   steps: { heading: string; items: { title: string; text?: string; photo?: string }[] }
   benefits: { heading: string; items: { title: string; text?: string }[] }
-  products: { heading: string; note?: string; items: { name: string; text?: string; size?: string; price?: string; photo?: string }[] }
+  products: { heading: string; note?: string; items: { name: string; text?: string; size?: string; price?: string; photo?: string; photos?: string[]; category?: string; latin?: string; link?: string }[] }
+  highlight?: { product: number; heading?: string; points: string[]; stats: { value: string; label: string }[] }
   timeline: { heading: string; items: { year: string; text: string }[] }
   team: { heading: string; items: { name: string; role?: string; photo?: string }[] }
   reviews: { heading: string; items: { name: string; text: string; from?: string }[] }
@@ -77,7 +96,7 @@ export type BrandContent = {
   contact: { heading: string; phone?: string; whatsapp?: string; email?: string; address?: string }
   links: BrandInput['links']
   buy: 'whatsapp' | 'call' | 'store' | 'email' | 'instagram' | 'none'
-  design: 'tropic' | 'shelf'
+  design: 'tropic' | 'shelf' | 'pulse'
   footer: { tagline?: string }
   seo: { title: string; description: string }
   /** Kept so the old studio panels that read these paths never crash on a v2 site. */
@@ -98,7 +117,7 @@ export function buildBrandContent(i: BrandInput): BrandContent {
   const intro = clean(i.intro)
   return {
     v: 2,
-    brand: { name, kind: clean(i.kind), tagline: clean(i.tagline), intro, city: clean(i.city), logo: clean(i.logo) },
+    brand: { name, kind: clean(i.kind), tagline: clean(i.tagline), intro, city: clean(i.city), logo: clean(i.logo), since: clean(i.since) },
     hero: { photo: hero },
     story: {
       heading: clean(i.story.heading) || `كيف بدأت ${name}`,
@@ -111,7 +130,8 @@ export function buildBrandContent(i: BrandInput): BrandContent {
     values: { heading: 'ما لا نتنازل عنه', items: i.values.filter((v) => v.title.trim()).map((v) => ({ title: v.title.trim(), text: clean(v.text) })) },
     steps: { heading: 'كيف نصنع', items: i.steps.filter((v) => v.title.trim()).map((v) => ({ title: v.title.trim(), text: clean(v.text), photo: clean(v.photo) })) },
     benefits: { heading: 'ما يقدّمه لك', items: i.benefits.filter((v) => v.title.trim()).map((v) => ({ title: v.title.trim(), text: clean(v.text) })) },
-    products: { heading: 'منتجاتنا', note: clean(i.products_note), items: i.products.filter((p) => p.name.trim()).map((p) => ({ name: p.name.trim(), text: clean(p.text), size: clean(p.size), price: clean(p.price), photo: clean(p.photo) })) },
+    products: { heading: 'منتجاتنا', note: clean(i.products_note), items: i.products.filter((p) => p.name.trim()).map((p) => ({ name: p.name.trim(), text: clean(p.text), size: clean(p.size), price: clean(p.price), photo: clean(p.photo), photos: (p.photos || []).map(clean).filter((u): u is string => !!u), category: clean(p.category), latin: clean(p.latin), link: clean(p.link) })) },
+    highlight: i.highlight && (i.highlight.points.length || i.highlight.stats.length) ? { product: i.highlight.product ?? 0, heading: clean(i.highlight.heading), points: i.highlight.points.map((x) => x.trim()).filter(Boolean), stats: i.highlight.stats.filter((x) => x.value.trim() && x.label.trim()) } : undefined,
     timeline: { heading: 'محطاتنا', items: i.timeline.filter((t) => t.year.trim() && t.text.trim()) },
     team: { heading: 'من نحن', items: i.team.filter((t) => t.name.trim()).map((t) => ({ name: t.name.trim(), role: clean(t.role), photo: clean(t.photo) })) },
     reviews: { heading: 'قالوا عنّا', items: i.reviews.filter((r) => r.name.trim() && r.text.trim()) },

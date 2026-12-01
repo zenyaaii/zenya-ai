@@ -85,6 +85,34 @@ export default function SiteFrame({
     headObs.observe(document.head, { childList: true, subtree: true })
     window.matchMedia = patchedMatchMedia
 
+    // The iframe has no src, so a link inside it resolves against the editor's
+    // own address: «#/story» would load the whole editor inside the frame.
+    // The site's pages are hash routes read from the parent window (the React
+    // tree runs there), so a hash link is handed to it; a plain anchor scrolls
+    // inside the frame; any other same-site link stays put in the editor.
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+      if (!a || e.defaultPrevented) return
+      const href = a.getAttribute('href') || ''
+      if (href.startsWith('#')) {
+        e.preventDefault()
+        if (href.startsWith('#/') || href === '#') {
+          history.replaceState(history.state, '', location.pathname + location.search + (href === '#' ? '' : href))
+          window.dispatchEvent(new HashChangeEvent('hashchange'))
+          iframe.contentWindow?.scrollTo({ top: 0 })
+        } else {
+          const id = decodeURIComponent(href.slice(1))
+          d.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+        }
+        return
+      }
+      if (a.target === '_blank') return
+      let url: URL
+      try { url = new URL(a.href, location.href) } catch { return }
+      if (url.origin === location.origin) e.preventDefault()
+    }
+    d.addEventListener('click', onClick)
+
     const mountEl = d.createElement('div')
     mountEl.id = 'zenya-root'
     d.body.appendChild(mountEl)
@@ -96,6 +124,7 @@ export default function SiteFrame({
 
     return () => {
       headObs.disconnect()
+      d.removeEventListener('click', onClick)
       if (window.matchMedia === patchedMatchMedia) window.matchMedia = origMatchMedia
       if (rootRef.current === root) rootRef.current = null
       setTimeout(() => { try { root.unmount() } catch {} ; mountEl.remove() }, 0)
