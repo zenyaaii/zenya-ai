@@ -7,6 +7,7 @@ import { KIND, isNicheKind } from '@/utils/services/kinds'
 import { useBookingContext } from '@/components/site/BookingContext'
 import { inkOn, readableTone } from '@/utils/colour'
 import { mobileOf } from '@/utils/links-first'
+import { joinPlace } from '@/utils/place'
 
 /**
  * The barber site: option A «الصورة أولًا», as Anas approved it (2026-11-10,
@@ -292,8 +293,9 @@ export default function NicheView({ content, colors, logo }: { content: ServiceC
           </a>
         ) : null}
         <div>
-          <h2 className="bb-h3">{[b.area, b.city].filter(Boolean).join('، ')}</h2>
-          {content.footer.address && content.footer.address.trim() !== [b.area, b.city].filter(Boolean).join('، ') ? <p className="bb-addr">{content.footer.address}</p> : null}
+          <h2 className="bb-h3">{joinPlace(b.area, b.city)}</h2>
+          {/* the address under it only when it adds a street, not when it is the district again */}
+          {content.footer.address && joinPlace(content.footer.address, b.area, b.city) !== joinPlace(b.area, b.city) ? <p className="bb-addr">{content.footer.address}</p> : null}
           {hours.length ? (
             <table className="bb-hours"><tbody>
               {hours.map((d) => (

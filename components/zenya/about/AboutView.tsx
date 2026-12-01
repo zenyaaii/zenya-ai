@@ -66,7 +66,6 @@ const VALUES = [
   "خصوصيتك ملكك — استضافة وبيانات داخل الاتحاد الأوروبي، وامتثال كامل للـ GDPR.",
 ] as const
 
-const REAL = "/about"
 
 export default function AboutView() {
   const rootRef = useRef<HTMLElement | null>(null)
@@ -231,10 +230,6 @@ export default function AboutView() {
             </div>
         </section>
 
-        <p className="zx-foot-note">
-          صفحة تصميم مُقترحة لـ <Link href={REAL} className="zx-link"><bdi dir="ltr">{REAL}</bdi></Link>.
-          النص هو نص الصفحة الحيّة كما هو؛ ما تغيّر هو شكله وحده.
-        </p>
       </div>
 
     </main>

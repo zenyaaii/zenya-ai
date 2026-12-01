@@ -12,6 +12,7 @@ import {
   ShowerHead, Snowflake, Sparkles, Star, Timer, Users, Wifi, Wrench, Zap, Droplets, Camera, Aperture, Package, Utensils, Building2, FileCheck,
   Printer, Truck, BadgeCheck, Scissors, SprayCan, Repeat, Award, Trophy, Waves, Video, ChevronLeft, ChevronRight, X, type LucideIcon,
 } from 'lucide-react'
+import { joinPlace } from '@/utils/place'
 import { ar, type N } from './kit'
 
 /* ---------- icons by meaning ---------- */
@@ -173,7 +174,8 @@ export function Reviews({ n, max = 6, className = '' }: { n: N; max?: number; cl
 /* ---------- where we are ---------- */
 /** A drawn map card (no third-party map loads) with the address and a button to the real map. */
 export function MapCard({ n, address }: { n: N; address?: string }) {
-  const where = [address, n.where].filter(Boolean).join('، ')
+  // each part once: an address that is the district already printed it twice
+  const where = joinPlace(address, n.where)
   if (!where && !n.mapsUrl) return null
   return (
     <div className="b-map" data-r>

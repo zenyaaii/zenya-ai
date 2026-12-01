@@ -8,11 +8,14 @@ export type ServicePreset = {
   colors: ServiceColors
   heading_font: string
   body_font: string
+  /** What the wizard shows the owner: Arabic words (the home page keeps the English name and vibe). */
+  ar: { name: string; vibe: string; description: string }
 }
 
 export const SERVICE_PRESETS: ServicePreset[] = [
   {
     id: 'cobalt',
+    ar: { name: 'أزرق', vibe: 'حديث وموثوق', description: 'أزرق غامق وسماوي على أبيض، لخدمة محلية حديثة.' },
     name: 'Cobalt',
     description: 'Crisp, trustworthy, modern local-business design with electric blue accents.',
     vibe: 'trusted modern',
@@ -30,6 +33,7 @@ export const SERVICE_PRESETS: ServicePreset[] = [
   },
   {
     id: 'graphite',
+    ar: { name: 'فحم', vibe: 'داكن وفاخر', description: 'خلفية داكنة ولمسة برتقالية، لخدمة راقية.' },
     name: 'Graphite',
     description: 'Dark premium aesthetic for ambitious service brands and upscale trades.',
     vibe: 'premium dark',
@@ -47,6 +51,7 @@ export const SERVICE_PRESETS: ServicePreset[] = [
   },
   {
     id: 'amber',
+    ar: { name: 'كهرمان', vibe: 'دافئ وأنيق', description: 'بني وذهبي على كريمي، لتجديد البيوت والضيافة.' },
     name: 'Amber',
     description: 'Warm, polished service style for home upgrades, wellness, and hospitality.',
     vibe: 'warm premium',
@@ -64,6 +69,7 @@ export const SERVICE_PRESETS: ServicePreset[] = [
   },
   {
     id: 'emerald',
+    ar: { name: 'زمرّد', vibe: 'هادئ وراقٍ', description: 'أخضر زمردي على أبيض، للعناية والتنظيف.' },
     name: 'Emerald',
     description: 'Calm and elevated look for premium care, cleaning, and service brands.',
     vibe: 'calm elevated',

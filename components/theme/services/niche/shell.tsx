@@ -17,6 +17,7 @@ import { flushSync } from 'react-dom'
 import { ArrowLeft, ArrowUpLeft, ChevronLeft, Clock, MapPin, Menu, Phone, Star, X } from 'lucide-react'
 import { DAYS_AR, timeAr } from '@/utils/services/barber'
 import type { ServiceContent } from '@/utils/services/types'
+import { joinPlace } from '@/utils/place'
 import { ar, type N } from './kit'
 
 export type SPage = {
@@ -285,7 +286,7 @@ export function Shell(p: ShellProps) {
             <div>
               <h3>تواصل</h3>
               <ul>
-                {content.footer.address || n.where ? <li><MapPin size={15} />{[content.footer.address, n.where].filter(Boolean).join('، ')}</li> : null}
+                {content.footer.address || n.where ? <li><MapPin size={15} />{joinPlace(content.footer.address, n.where)}</li> : null}
                 {n.tel ? <li><Phone size={15} /><a href={`tel:${n.tel}`} dir="ltr">{content.footer.phone}</a></li> : null}
                 {n.wa ? <li>{Brand.wa(15)}<a href={n.waLink('مرحبًا')!} target="_blank" rel="noopener noreferrer">راسلنا على واتساب</a></li> : null}
                 {n.mapsUrl ? <li><ArrowUpLeft size={15} /><a href={n.mapsUrl} target="_blank" rel="noopener noreferrer">افتح الموقع في الخرائط</a></li> : null}

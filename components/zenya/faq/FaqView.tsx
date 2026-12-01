@@ -35,7 +35,6 @@ import { CSS } from "./styles"
 /* The «ليل» frame sets the faces (redesign/layl.tsx); Plex is no longer loaded here. */
 const plex = { className: "" }
 
-const REAL = "/faq"
 
 /** One question. A native disclosure, so it works with no script at all. */
 function Question({ item, id }: { item: QA; id: string }) {
@@ -133,10 +132,6 @@ export default function FaqView() {
           </div>
         </section>
 
-        <p className="zx-foot-note">
-          صفحة تصميم مُقترحة لـ <Link href={REAL} className="zx-link"><bdi dir="ltr">{REAL}</bdi></Link>.
-          الأسئلة والأجوبة هي نفسها المنشورة على الصفحة الحيّة؛ ما تغيّر هو شكلها وطريقة فتحها.
-        </p>
       </div>
 
     </main>

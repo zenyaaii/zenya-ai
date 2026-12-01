@@ -9,6 +9,7 @@ import { aiFailed, aiUnavailable } from '@/lib/ai-failure'
 import { ICON_VOCAB_PROMPT } from '@/components/icons/vocab'
 import { wellnessInputSchema, type WellnessInput } from '@/utils/wellness/input'
 import type { WellnessContent } from '@/utils/wellness/types'
+import { placeOf } from '@/utils/place'
 import { WELLNESS_MOCK_CONTENT } from '@/utils/wellness/mock-content'
 import { pickWellnessPhotos, resolveWellnessNiche, unsplash } from '@/utils/wellness/niches'
 
@@ -43,7 +44,11 @@ export function buildPrompt(input: WellnessInput): string {
 Studio name: ${input.brand.name}
 Type: ${input.brand.type}
 Niche: ${niche.label} (${niche.id})
-Location: ${input.brand.city}${input.brand.region ? `, ${input.brand.region}` : ''}
+Location: ${input.brand.city}${
+    input.brand.region
+      ? `\nDistrict: ${input.brand.region} (inside ${input.brand.city}, not a second place)\nWrite the place as: ${placeOf(input.brand.city, input.brand.region)}`
+      : ''
+  }
 Founded: ${input.brand.founded_year || 'N/A'}
 
 Philosophy / Story:
@@ -70,6 +75,7 @@ WRITING DIRECTION
 Write like the owner of this exact business talking to a client across the counter, not like an agency. The reader should not be able to tell a machine wrote it.
 - Open with the client's real problem or wish in this niche, in their words. A headline states something concrete (a pain, a result, a promise you can check), line-broken with \\n, 2–3 short lines.
 - Use specific details from the brief: the city or neighbourhood, real session names, durations, prices, hours, what happens in the first visit. Specific beats pretty.
+- The district is inside the city: one place, not two. Name it as the brief writes it («Write the place as»), or the city alone. Never join the city and the district with «و».
 - Short sentences. Everyday Arabic a client in ${input.brand.city} would use; a light local touch is welcome, no heavy slang.
 - Say what happens and what the client gets. No abstract nouns stacked together, no rhetorical questions, no em-dash asides.
 - Treatment descriptions: 12–22 words. Say who it is for and what it does.
@@ -382,7 +388,7 @@ export function mergeIntoContent(input: WellnessInput, ai: any): WellnessContent
       title: String(ai?.seo?.title || `${input.brand.name} · ${input.brand.type} · ${input.brand.city}`),
       description: String(
         ai?.seo?.description ||
-          `${input.brand.name} يقدّم ${input.brand.type} في ${input.brand.city}${input.brand.region ? `، ${input.brand.region}` : ''}.`
+          `${input.brand.name} يقدّم ${input.brand.type} في ${placeOf(input.brand.city, input.brand.region)}.`
       )
     }
   }

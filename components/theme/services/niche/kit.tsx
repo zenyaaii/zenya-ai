@@ -17,6 +17,7 @@ import { DAYS_AR, openState, timeAr } from '@/utils/services/barber'
 import { useBookingContext } from '@/components/site/BookingContext'
 import { inkOn } from '@/utils/colour'
 import { mobileOf } from '@/utils/links-first'
+import { joinPlace } from '@/utils/place'
 
 /** Niche fields the wizard's new questions fill. Each is optional. */
 export type NicheExtra = {
@@ -139,7 +140,7 @@ export function useNiche(content: ServiceContent) {
     members: (content.team?.members || []).filter((m) => m.name.trim()),
     ig: igHref(content.social_links?.instagram),
     walkin: content.booking?.mode === 'walkin',
-    where: [content.brand.area, content.brand.city].filter(Boolean).join('، '),
+    where: joinPlace(content.brand.area, content.brand.city),
   }
 }
 export type N = ReturnType<typeof useNiche>

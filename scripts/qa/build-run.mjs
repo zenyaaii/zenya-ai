@@ -40,6 +40,7 @@ if (!STORAGE || !PATH) { console.error('usage: --storage state.json --wizard ' +
 const MAPS = arg('maps', '')
 const IG = arg('ig', '')
 const FIRST_LINK = arg('first-link') // a link to try first (e.g. the ?cid= form), then replace with --maps
+const SERVICE = arg('service', '') // «خدمة أخرى» reads no services from the links: the one service an owner types
 const WIDTH = Number(arg('width', 390))
 const REHEARSE = argv.includes('--rehearse') // everything up to the final button, without pressing it
 const OUT = path.resolve(arg('out', path.join(ROOT, 'qa-report', new Date().toISOString().slice(0, 10), 'paid', WIZARD)))
@@ -163,6 +164,13 @@ async function menuStep() {
     if (await yes.isDisabled().catch(() => false)) {
       const all = ask.locator('button', { hasText: 'الكل' }).first()
       if (await all.isVisible().catch(() => false)) await all.click()
+      else {
+        // one page has no «اختر الكل» bar: an owner taps the page itself, as the hint under «نعم» says
+        const pages = ask.locator('button[aria-label^="صورة القائمة"]')
+        out.hint = (await ask.locator('.rw-ask-p[role=status]').textContent().catch(() => '')).trim() || null
+        for (let i = 0; i < (await pages.count().catch(() => 0)); i++) await pages.nth(i).click().catch(() => {})
+        out.tapped = await pages.count().catch(() => 0)
+      }
     }
     out.yesLabel = (await yes.textContent().catch(() => '')).trim()
     await yes.click({ timeout: 5000 }).catch((e) => find('high', 'زر «نعم، املأ القائمة منها» لا يُضغط', String(e.message).slice(0, 100)))
@@ -221,10 +229,22 @@ for (const label of ['رفض', 'ضرورية فقط', 'قبول الكل', 'مو
   if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); break }
 }
 await page.waitForTimeout(1500)
+// On an iPhone, the shake-to-report strip («هزّ هاتفك») asked again on every page when motion was
+// not granted, and sat above every dialog, over «فهمت، أكمل التوليد» (paid run 2026-12-01; fixed in
+// ShakeReport the same day: asked once is answered, and the strip sits under any open window). Until
+// that fix is live, an owner answers it first: «لاحقًا». After it, this finds nothing to press.
+async function laterStrip() {
+  const later = page.locator('.rp-ios button.no')
+  if (await later.isVisible().catch(() => false)) { await later.click().catch(() => {}); note('شريط «هزّ هاتفك» غطّى أسفل الشاشة: ضغط «لاحقًا»'); return true }
+  return false
+}
+await page.waitForTimeout(1600)
+await laterStrip()
 const sheet = page.locator('[role=dialog][aria-modal=true]').filter({ has: page.locator('button') }).first()
 if (await sheet.isVisible().catch(() => false)) {
   const pick = arg('pick')
-  const btn = pick ? sheet.locator('button', { hasText: pick }).first() : sheet.locator('button').filter({ hasNotText: /إغلاق/ }).first()
+  // the close button is an icon with an aria-label and no text, so skip it by its label too
+  const btn = pick ? sheet.locator('button', { hasText: pick }).first() : sheet.locator('button:not([aria-label*="إغلاق"])').filter({ hasNotText: /إغلاق/ }).first()
   const label = (await btn.innerText().catch(() => '')).split('\n')[0]
   await btn.click({ timeout: 8000 }).catch(() => {})
   note('اختيار النوع', { detail: label })
@@ -274,7 +294,13 @@ while (guard++ < 24) {
   const rec = { n: s.n, title: s.title, t: sec() }
   if (/القائمة/.test(s.title) && !menu) { menu = await menuStep(); rec.menu = menu; note('القائمة', { detail: `${menu.filledItems} صنفًا، انتظار ${menu.waitedS}ث` }) }
   if (/راجع ما وجدناه|بيانات/.test(s.title)) await confirmFound()
+  // an owner looks at the step while it loads: wait for the photo pick and the colours before moving on
+  if (busy(/\/api\/(photos|niche)\//)) { const w0 = Date.now(); await settle(/\/api\/(photos|niche)\//, 90000); rec.waitedS = Math.round((Date.now() - w0) / 1000) }
   if (/صور/.test(s.title)) rec.photos = await page.$$eval('.zb-stage img', (xs) => xs.filter((x) => x.getBoundingClientRect().width > 40).length).catch(() => 0)
+  if (/^الخدمات/.test(s.title) && SERVICE) {
+    const box = await inputBy(/اسم الخدمة/)
+    if (box && !(await box.inputValue()).trim()) { await box.fill(SERVICE); typed.push({ step: s.title, label: 'اسم الخدمة', value: SERVICE }) }
+  }
   // an owner fills what is marked required (*) and the links left empty; «التالي» does not stop for it, the build button does
   rec.fields = await fieldValues()
   await fillRequired()
@@ -321,9 +347,14 @@ if (s.last && REHEARSE) {
     const u = page.url()
     if (/\/preview\//.test(u)) break
     if (/\/pricing|\/login/.test(u)) { final.error = 'انتقل إلى ' + new URL(u).pathname; break }
+    await laterStrip()
     for (const label of ['فهمت، أكمل التوليد', 'توليد على أي حال']) {
       const b = page.locator('button', { hasText: label }).first()
-      if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); note('تأكيد', { detail: label }) }
+      if (await b.isVisible().catch(() => false)) {
+        const ok = await b.click({ timeout: 8000 }).then(() => true).catch(() => false)
+        note(ok ? 'تأكيد' : 'زر التأكيد لا يُضغط', { detail: label })
+        if (!ok) find('high', `«${label}» ظاهر ولا يُضغط`, 'شيء يغطيه')
+      }
     }
     if (!busy(/\/api\/(generate|themes)/) && Date.now() - t > 20000) {
       const err = await page.evaluate(() => {

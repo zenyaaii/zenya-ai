@@ -121,6 +121,17 @@
   "size": 7482
  },
  {
+  "p": "1-reports/2026-12-01-paid-rerun.md",
+  "group": "1-reports",
+  "sub": null,
+  "name": "2026-12-01-paid-rerun.md",
+  "date": "2026-12-01",
+  "ext": "md",
+  "kind": "paid-rerun",
+  "heading": "إعادة التجربة المدفوعة بعد الإصلاحات: قبل وبعد، والتكلفة",
+  "size": 19560
+ },
+ {
   "p": "1-reports/2026-12-01-security-scan.md",
   "group": "1-reports",
   "sub": null,
