@@ -141,6 +141,15 @@ up to twelve examples; the penalty grows with distinct offenders and is capped.
     against them listed every internal link as broken. A link that gets 401,
     403 or 429 is opened as a page, the way a visitor opens it, before it is
     reported.
+17. **Only a mobile takes WhatsApp, and a chain has many numbers.** A
+    competitor's facts are Google's listing for one branch. Its phone is
+    expected on a WhatsApp button only when it is a mobile (`mobileOf`, the
+    rule the builds follow): a landline or a short unified line cannot take
+    WhatsApp, and the first Zyda run called three such sites broken. A call
+    button to another branch is not a wrong number: on a competitor it counts
+    (medium, «لا زر اتصال برقم جوجل») only when no button reaches Google's
+    number. Every result now carries `reach` (WhatsApp, call and map links
+    counted) so two platforms are compared on the same count.
 
 Checks that only a person had caught before they were added: a word broken
 across two lines inside a button («اح / جز» when a long shop name squeezes the
