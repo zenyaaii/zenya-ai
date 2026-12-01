@@ -51,8 +51,18 @@ const lum = (c: string) => { const [r, g, b] = hex(c).map((v) => (v <= 0.03928 ?
 const contrast = (a: string, b: string) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
 const onColor = (bg: string, ink: string) => (contrast(bg, '#FFFFFF') >= contrast(bg, ink) ? '#FFFFFF' : ink)
 const isHex = (c?: string) => !!c && /^#[0-9a-f]{6}$/i.test(c)
+/** How much colour there is (HSL saturation, 0..1). */
+const sat = (c: string) => { const v = hex(c), mx = Math.max(...v), mn = Math.min(...v), l = (mx + mn) / 2; return mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1)) }
+/** a → b by w (0..1), in plain RGB. */
+const mix = (a: string, b: string, w: number) => '#' + hex(a).map((x, i) => Math.round((x * (1 - w) + hex(b)[i] * w) * 255).toString(16).padStart(2, '0')).join('')
+/** «200.00 ر.س» → «200 ر.س». */
+const money = (s?: string) => (s || '').replace(/(\d)[.,]00(?!\d)/g, '$1')
 
 const priceNum = (p?: string) => { const m = (p || '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).match(/\d+(?:[.,]\d+)?/); return m ? parseFloat(m[0].replace(',', '.')) : NaN }
+/** The word after a number, the Arabic way: 1 منتج, 2 منتجان, 3–10 منتجات, 11+ منتجًا. */
+const plural = (one: string, two: string, few: string, many: string) => (n: number) => (n === 1 ? one : n === 2 ? two : n % 100 >= 3 && n % 100 <= 10 ? few : many)
+const pw = plural('منتج', 'منتجان', 'منتجات', 'منتجًا')
+const cw = plural('قسم', 'قسمان', 'أقسام', 'قسمًا')
 const words = (s: string) => s.split(/\s+/).filter(Boolean)
 
 const NETS: { key: keyof BrandContent['links']; label: string }[] = [
@@ -84,7 +94,7 @@ const CSS = `
 .bp .hd.solid,.bp.lt .hd{background:color-mix(in srgb,var(--paper) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--ink);box-shadow:0 1px 0 var(--rule)}
 .bp .hd.hide{transform:translateY(-100%)}
 .bp .bar{height:70px;display:flex;align-items:center;justify-content:space-between;gap:16px}
-.bp .logo{font-family:var(--d);font-weight:800;font-size:24px;display:flex;align-items:center;gap:10px}.bp .logo img{height:38px;width:auto;border-radius:8px}
+.bp .logo{font-family:var(--d);font-weight:800;font-size:24px;display:flex;align-items:center;gap:10px}.bp .logo img{height:42px;width:auto;max-width:150px;object-fit:contain;padding:5px 10px;border-radius:12px;background:var(--paper)}
 .bp .nav{display:flex;gap:2px}.bp .nav a{font-size:15px;padding:8px 14px;border-radius:999px}.bp .nav a.cur{background:color-mix(in srgb,var(--acc) 38%,transparent)}
 .bp .tabs{display:none}
 @media(max-width:860px){
@@ -134,9 +144,10 @@ const CSS = `
 .bp .hc .tx{position:absolute;inset:auto 24px 22px;z-index:1}.bp .hc .n{font-size:14px;opacity:.85}
 .bp .hc h3{font-size:clamp(26px,2.6vw,40px)}
 .bp .hc .go{position:absolute;top:20px;left:20px;z-index:1;width:48px;height:48px;border-radius:50%;background:var(--acc);color:var(--on-acc);display:grid;place-items:center;transform:rotate(45deg);transition:transform .5s var(--e)}.bp .hc:hover .go{transform:none}
+.bp .hz.few .stick{position:static;height:auto;padding-block:110px 40px}.bp .hz.few .trk{width:auto;display:grid;grid-template-columns:repeat(var(--n),1fr);transform:none!important}.bp .hz.few .hc{width:auto}.bp .hz.few .hz-end{display:none}
 .bp .hz-end{flex:none;width:min(28vw,360px);display:grid;place-content:center;gap:14px;text-align:center}
 .bp .hz-end b{font-family:var(--l);font-weight:400;font-size:clamp(70px,8vw,120px);line-height:1;color:var(--p3)}
-@media(max-width:860px){.bp .hz{height:auto!important}.bp .hz .stick{position:static;height:auto;padding-top:76px}.bp .hz .trk{width:auto;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:6px;transform:none!important}.bp .hz .trk::-webkit-scrollbar{display:none}.bp .hc{width:76vw;height:auto;aspect-ratio:4/5;scroll-snap-align:center}.bp .hz-end{display:none}}
+@media(max-width:860px){.bp .hz{height:auto!important}.bp .hz .stick{position:static;height:auto;padding-top:76px}.bp .hz .trk{width:auto;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding-bottom:6px;transform:none!important}.bp .hz .trk::-webkit-scrollbar{display:none}.bp .hc{width:76vw;height:auto;aspect-ratio:4/5;scroll-snap-align:center}.bp .hz-end{display:none}.bp .hz.few .trk{display:flex}.bp .hz.few .hc{width:76vw}.bp .hz.few .stick{padding-block:76px 0}}
 
 /* highlight: held while its points light up */
 .bp .hl{background:var(--cream);position:relative}
@@ -161,7 +172,7 @@ const CSS = `
 @media(max-width:860px){.bp .ft-box{grid-template-columns:1fr}}
 
 .bp .wall{position:relative;padding-block:40px 110px}
-.bp .wall .ttl{position:sticky;top:42vh;z-index:3;text-align:center;font-family:var(--d);font-weight:800;font-size:clamp(40px,7.6vw,116px);line-height:1.2;color:#fff;mix-blend-mode:difference;pointer-events:none;margin-bottom:-1.2em}
+.bp .wall .ttl{font-size:clamp(34px,5vw,72px);margin:0 0 34px}
 .bp .wall .g4{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
 .bp .wt{border-radius:24px;overflow:hidden;aspect-ratio:4/5;will-change:transform}.bp .wt:nth-child(4n+2),.bp .wt:nth-child(4n+4){margin-top:90px}.bp .wt img{width:100%;height:100%;object-fit:cover}
 @media(max-width:760px){.bp .wall .g4{grid-template-columns:1fr 1fr;gap:12px}.bp .wt:nth-child(4n+2),.bp .wt:nth-child(4n+4){margin-top:0}.bp .wt:nth-child(even){margin-top:50px}}
@@ -185,7 +196,7 @@ const CSS = `
 .bp .pc .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .6s,transform 1s var(--e)}
 .bp .pc .ph img.fit,.bp .gal img.fit,.bp .hl .pic img.fit{object-fit:contain;padding:7%;background:#fff}
 .bp .pc .ph img+img{opacity:0}.bp .pc:hover .ph img:first-child{transform:scale(1.05)}.bp .pc:hover .ph img+img{opacity:1}
-.bp .pc .mono{position:absolute;inset:0;display:grid;place-items:center;background:var(--cream);font-family:var(--d);font-weight:800;font-size:56px;color:var(--p3)}
+.bp .pc .mono{position:absolute;inset:0;display:grid;place-items:center;padding:14%;text-align:center;background:linear-gradient(150deg,var(--cream),color-mix(in srgb,var(--acc) 35%,var(--cream)));font-family:var(--d);font-weight:800;font-size:clamp(17px,2vw,24px);line-height:1.35;color:var(--p)}.bp .pc .mono span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;opacity:.55}.bp .pc .ph .mono img{position:static;width:46%;height:auto;max-height:46%;object-fit:contain;opacity:.5;mix-blend-mode:multiply;transform:none!important}
 .bp .pc .k{font-size:12.5px;font-weight:600;color:var(--p3);margin-top:12px}
 .bp .pc h4{font-family:var(--d);font-weight:600;font-size:17px;line-height:1.4;margin:2px 0 0}
 .bp .pc .la{font-family:var(--l);font-size:14px;color:var(--soft);direction:ltr;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -306,11 +317,20 @@ const Words = ({ t, delay = 0 }: { t: string; delay?: number }) => <>{words(t).m
 
 export default function BrandPulseView({ content: c, colorOverrides, className }: { content: BrandContent; colorOverrides?: Record<string, string>; className?: string }) {
   const k = { ...BASE, ...(colorOverrides || {}) }
-  const p = isHex(k.accent) ? k.accent : BASE.accent
-  const acc = isHex(k.primary) ? k.primary : BASE.primary
   const ink = isHex(k.text) ? k.text : BASE.text
-  // The bright word in the hero sits on the brand colour; if the second colour does not read there, use a light tint.
-  const hi = contrast(acc, p) >= 3 ? acc : onColor(p, ink) === '#FFFFFF' ? '#F3E9A6' : ink
+  // The hero is the brand colour, deepened until white words and a light accent both stand out on it.
+  let p = isHex(k.accent) ? k.accent : BASE.accent
+  for (let i = 0; i < 10 && contrast(p, '#FFFFFF') < 6.5; i++) p = mix(p, ink, 0.16)
+  // The second colour lights buttons and the bright word on the hero; most brands give two close shades
+  // (two browns), so when it does not stand out on the hero a pale tint of it does.
+  let acc = isHex(k.primary) ? k.primary : BASE.primary
+  // A tint of a dull colour (brown, grey) turns grey, so the tint comes from the livelier of the two colours,
+  // and a warm cream stands in when neither has colour enough.
+  if (contrast(acc, p) < 4.5) {
+    const base = [acc, p].sort((x, y) => sat(y) - sat(x))[0]
+    acc = sat(base) < 0.35 ? '#F4E3B5' : [0.55, 0.68, 0.8].map((w) => mix(base, '#FFF3D6', w)).find((x) => contrast(x, p) >= 4.5) || '#F4E3B5'
+  }
+  const hi = acc
   const vars = {
     '--paper': k.background, '--cream': k.surface, '--ink': ink, '--soft': k.muted, '--rule': k.border,
     '--p': p, '--p2': `color-mix(in srgb, ${p} 80%, ${ink})`, '--p3': `color-mix(in srgb, ${p} 75%, #888)`, '--acc': acc, '--hi': hi,
@@ -412,7 +432,7 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
     const tiles = [...el.querySelectorAll<HTMLElement>('.wt')]
     const desk = () => window.innerWidth > 860
     const size = () => {
-      if (hz && hzT) hz.style.height = desk() ? `${hzT.scrollWidth - window.innerWidth + window.innerHeight + 80}px` : ''
+      if (hz && hzT) hz.style.height = desk() && !hz.classList.contains('few') ? `${hzT.scrollWidth - window.innerWidth + window.innerHeight + 80}px` : ''
       if (hlEl) hlEl.style.height = desk() && hlLis.length ? `${100 + hlLis.length * 45}vh` : ''
     }
     size(); window.addEventListener('resize', size)
@@ -429,7 +449,7 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
           l.tr.style.transform = `translate3d(${-l.x}px,0,0)`
           if (l.curve) { const cx = window.innerWidth / 2; [...l.tr.children].forEach((ch) => { const r = ch.getBoundingClientRect(); const d = Math.max(-1.4, Math.min(1.4, (r.left + r.width / 2 - cx) / cx)); (ch as HTMLElement).style.transform = `perspective(900px) rotateY(${d * 28}deg) translateZ(${Math.abs(d) * 60}px)`; (ch as HTMLElement).style.opacity = String(1 - Math.max(0, Math.abs(d) - 0.9) * 1.6) }) }
         })
-        if (hz && hzT && desk()) { const r = hz.getBoundingClientRect(); const dist = Math.max(0, hzT.scrollWidth - window.innerWidth + 40); const q = Math.max(0, Math.min(1, -r.top / Math.max(1, r.height - vh))); hzT.style.transform = `translate3d(${q * dist}px,0,0)` }
+        if (hz && hzT && desk() && !hz.classList.contains('few')) { const r = hz.getBoundingClientRect(); const dist = Math.max(0, hzT.scrollWidth - window.innerWidth + 40); const q = Math.max(0, Math.min(1, -r.top / Math.max(1, r.height - vh))); hzT.style.transform = `translate3d(${q * dist}px,0,0)` }
         if (hlEl && hlLis.length && desk()) {
           const r = hlEl.getBoundingClientRect(); const q = Math.max(0, Math.min(1, -r.top / Math.max(1, r.height - vh)))
           const n = Math.min(hlLis.length - 1, Math.floor(q * hlLis.length * 1.05)); hlLis.forEach((li, j) => li.classList.toggle('on', j <= n))
@@ -451,17 +471,18 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
     const x = P[i]; const ph = pics(x)
     return (
       <a className="pc" href={`#/p/${i}`}>
-        <div className="ph">{ph[0] ? <img src={ph[0]} alt={x.name} loading="lazy" onLoad={fit} /> : <span className="mono">{x.name.trim()[0]}</span>}{ph[1] && <img src={ph[1]} alt="" loading="lazy" onLoad={fit} />}</div>
+        <div className="ph">{ph[0] ? <img src={ph[0]} alt={x.name} loading="lazy" onLoad={fit} /> : <span className="mono" aria-hidden>{c.brand.logo ? <img src={c.brand.logo} alt="" /> : <span>{x.category || c.brand.name}</span>}</span>}{ph[1] && <img src={ph[1]} alt="" loading="lazy" onLoad={fit} />}</div>
         {x.category && <div className="k">{x.category}</div>}
         <h4>{x.name}</h4>{x.latin && <div className="la">{x.latin}</div>}
-        {x.price ? <div className="pr"><bdi>{x.price}</bdi></div> : x.size ? <div className="pr" style={{ fontWeight: 400, color: 'var(--soft)' }}>{x.size}</div> : null}
+        {x.price ? <div className="pr"><bdi>{money(x.price)}</bdi></div> : x.size ? <div className="pr" style={{ fontWeight: 400, color: 'var(--soft)' }}>{x.size}</div> : null}
       </a>
     )
   }
   const Title = ({ t, cls = '' }: { t: string; cls?: string }) => <h2 className={cls} data-r="">{t}</h2>
 
   function Home() {
-    const stream = withPic.slice(0, 14)
+    // One card per picture: a store that put the same photo on several products shows it once.
+    const stream = withPic.filter(({ x }, j, a) => a.findIndex((y) => pics(y.x)[0] === pics(x)[0]) === j).slice(0, 14)
     const h1 = (c.brand.tagline || c.brand.name).trim(); const hw = words(h1); const cut = Math.ceil(hw.length / 2)
     const rails = cats.length >= 2 ? cats.slice(0, 3) : P.length ? [{ name: c.products.heading || 'منتجاتنا', ids: P.map((_, i) => i) }] : []
     const loopWords = (cats.length >= 2 ? cats.map((x) => x.name) : c.values.items.length >= 3 ? c.values.items.map((v) => v.title) : P.slice(0, 8).map((x) => x.latin || x.name))
@@ -480,7 +501,7 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
                 {P.length > 0 && <a className="btn" href={canFind ? '#/finder' : '#/products'}>{canFind ? 'ساعدني أختار' : 'تصفّح المنتجات'} <span className="ar">←</span></a>}
                 {main && <a className="btn ol" href={main.href} {...ext(main.href)}>{main.label}</a>}
               </div>
-              {(since || P.length > 1) && <div className="meta" data-r="">{since && /^\d{4}$/.test(since) && <div><b>{since}</b>سنة البداية</div>}{P.length > 1 && <div><b data-n={String(P.length)}>{P.length}</b>منتجًا</div>}{cats.length > 1 && <div><b data-n={String(cats.length)}>{cats.length}</b>أقسام</div>}</div>}
+              {(since || P.length > 1) && <div className="meta" data-r="">{since && /^\d{4}$/.test(since) && <div><b>{since}</b>سنة البداية</div>}{P.length > 1 && <div><b data-n={String(P.length)}>{P.length}</b>{pw(P.length)}</div>}{cats.length > 1 && <div><b data-n={String(cats.length)}>{cats.length}</b>{cw(cats.length)}</div>}</div>}
             </div>
           </div></div>
           {stream.length >= 5 ? (
@@ -491,13 +512,13 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
         {loopWords.length >= 3 && <div className="band" data-loop="1" aria-hidden><div>{[...loopWords, ...loopWords].map((t, i) => <span key={i}>{t}</span>)}</div></div>}
 
         {cats.length >= 2 && (
-          <section className="hz"><div className="stick">
-            <div className="w sh"><div><div className="ey" data-r="">ابدأ من هنا</div><Title t="ماذا تبحث عنه؟" /></div><p data-r="">{cats.length} أقسام. اختر قسمًا لترى منتجاته.</p></div>
+          <section className={`hz${cats.length <= 3 ? ' few' : ''}`} style={{ ['--n' as any]: cats.length }}><div className="stick">
+            <div className="w sh"><div><div className="ey" data-r="">ابدأ من هنا</div><Title t="ماذا تبحث عنه؟" /></div><p data-r="">{cats.length} {cw(cats.length)}. اختر قسمًا لترى منتجاته.</p></div>
             <div className="trk">
               {cats.map((g) => { const im = g.ids.map((i) => pics(P[i])[0]).find(Boolean); return (
-                <a className="hc" key={g.name} href={`#/products/${encodeURIComponent(g.name)}`}>{im && <img src={im} alt="" loading="lazy" />}<span className="go">←</span><div className="tx"><div className="n">{g.ids.length} منتجات</div><h3>{g.name}</h3></div></a>
+                <a className="hc" key={g.name} href={`#/products/${encodeURIComponent(g.name)}`}>{im && <img src={im} alt="" loading="lazy" />}<span className="go">←</span><div className="tx"><div className="n">{g.ids.length} {pw(g.ids.length)}</div><h3>{g.name}</h3></div></a>
               ) })}
-              <div className="hz-end"><b>{P.length}</b><p>منتجًا</p><a className="btn dk" href="#/products">كل المنتجات <span className="ar">←</span></a></div>
+              <div className="hz-end"><b>{P.length}</b><p>{pw(P.length)}</p><a className="btn dk" href="#/products">كل المنتجات <span className="ar">←</span></a></div>
             </div>
           </div></section>
         )}
@@ -517,18 +538,18 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
 
         {canFind && (
           <section className="w sec" style={{ paddingBottom: 0 }}><div className="ft-box" data-r="">
-            <div><div className="ey" style={{ color: 'var(--hi)' }}>لا تعرف من أين تبدأ؟</div><h2>نختار لك في خطوات قليلة</h2><p>قل لنا ماذا تبحث عنه{prices.length >= 6 ? ' وكم تريد أن تنفق' : ''}، ونعرض لك الأنسب من {P.length} منتجًا.</p><a className="btn" href="#/finder">ابدأ الآن <span className="ar">←</span></a></div>
+            <div><div className="ey" style={{ color: 'var(--hi)' }}>لا تعرف من أين تبدأ؟</div><h2>نختار لك في خطوات قليلة</h2><p>قل لنا ماذا تبحث عنه{prices.length >= 6 ? ' وكم تريد أن تنفق' : ''}، ونعرض لك الأنسب من {P.length} {pw(P.length)}.</p><a className="btn" href="#/finder">ابدأ الآن <span className="ar">←</span></a></div>
             {cats.length > 1 && <div className="dots">{cats.slice(0, 6).map((g) => <span key={g.name}>{g.name}</span>)}</div>}
           </div></section>
         )}
 
         {c.gallery.images.length >= 4 && (
-          <section className="wall"><div className="ttl">{c.gallery.heading}</div><div className="w"><div className="g4">{c.gallery.images.slice(0, 8).map((u, i) => <div className="wt" key={i}><img src={u} alt="" loading="lazy" /></div>)}</div></div></section>
+          <section className="wall"><div className="w"><h2 className="ttl" data-r="">{c.gallery.heading}</h2><div className="g4">{c.gallery.images.slice(0, 8).map((u, i) => <div className="wt" key={i}><img src={u} alt="" loading="lazy" /></div>)}</div></div></section>
         )}
 
         {values.length > 0 && (
           <section className="w sec"><div className="sh"><div><div className="ey" data-r="">ما نؤمن به</div><Title t={c.values.heading} /></div></div>
-            <div className={`bento n${Math.min(values.length, 3)}${values.length === 4 ? ' n4' : ''}`}>{values.map((v, i) => <article className="bx" data-r="" key={i}><div className="no">{String(i + 1).padStart(2, '0')}</div><h3>{v.title}</h3>{v.text && <p>{v.text}</p>}</article>)}</div>
+            <div className={`bento${values.length <= 3 ? ` n${values.length}` : ''}`}>{values.map((v, i) => <article className="bx" data-r="" key={i}><div className="no">{String(i + 1).padStart(2, '0')}</div><h3>{v.title}</h3>{v.text && <p>{v.text}</p>}</article>)}</div>
           </section>
         )}
 
@@ -589,7 +610,7 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
     if (so) L = [...L].sort((a, b) => { const x = priceNum(P[a].price), y = priceNum(P[b].price); if (isNaN(x)) return 1; if (isNaN(y)) return -1; return so === 'lo' ? x - y : y - x })
     return (
       <>
-        <section className="ph-h"><div className="w"><div className="ey">{c.brand.name}</div><h1><Words t={sel || c.products.heading || 'منتجاتنا'} /></h1><p data-r="">{P.length} منتجًا{c.products.note ? `. ${c.products.note}` : ''}</p></div></section>
+        <section className="ph-h"><div className="w"><div className="ey">{c.brand.name}</div><h1><Words t={sel || c.products.heading || 'منتجاتنا'} /></h1><p data-r="">{P.length} {pw(P.length)}{c.products.note ? `. ${c.products.note}` : ''}</p></div></section>
         <div className="w">
           {(cats.length > 1 || P.length > 8) && (
             <div className="tools">
@@ -624,14 +645,14 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
               {x.category && <div className="ey">{x.category}</div>}
               <h1>{x.name}</h1>{x.latin && <div className="la">{x.latin}</div>}
               {x.size && <span className="size">{x.size}</span>}
-              {x.price && <div className="price"><bdi>{x.price}</bdi></div>}
+              {x.price && <div className="price"><bdi>{money(x.price)}</bdi></div>}
               {x.text && <p className="desc">{x.text}</p>}
               <div className="acts">{go && <a className="btn dk main" href={go.href} {...ext(go.href)}>{go.label} <span className="ar">←</span></a>}{x.link && go?.href !== profileUrl('website', x.link) && <a className="btn ol" href={profileUrl('website', x.link)} target="_blank" rel="noopener">صفحته في المتجر</a>}</div>
             </div>
           </div>
         </section>
         {rel.length > 0 && <section className="w" style={{ paddingBottom: 100 }}><div className="rb"><div className="hd2"><h3 data-r="">من نفس القسم</h3></div><div className="rail">{rel.map((j) => <Card key={j} i={j} />)}</div></div></section>}
-        {go && <div className="buybar">{x.price && <div className="pp"><bdi>{x.price}</bdi></div>}<a className="btn dk" href={go.href} {...ext(go.href)}>{go.label}</a></div>}
+        {go && <div className="buybar">{x.price && <div className="pp"><bdi>{money(x.price)}</bdi></div>}<a className="btn dk" href={go.href} {...ext(go.href)}>{go.label}</a></div>}
       </>
     )
   }
@@ -644,7 +665,7 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
     const unit = (P.find((x) => x.price)?.price || '').replace(/[\d.,٠-٩\s]+/g, ' ').trim()
     const money = (n: number) => (/^[£$€]/.test(unit) ? unit + n : `${n} ${unit}`).trim()
     const steps: { key: 'cat' | 'band'; q: string; opts: { v: string; l: string; s?: string }[] }[] = []
-    if (cats.length >= 2) steps.push({ key: 'cat', q: 'ماذا تبحث عنه؟', opts: [...cats.map((g) => ({ v: g.name, l: g.name, s: `${g.ids.length} منتجات` })), { v: '*', l: 'لا أعرف بعد' }] })
+    if (cats.length >= 2) steps.push({ key: 'cat', q: 'ماذا تبحث عنه؟', opts: [...cats.map((g) => ({ v: g.name, l: g.name, s: `${g.ids.length} ${pw(g.ids.length)}` })), { v: '*', l: 'لا أعرف بعد' }] })
     if (pr.length >= 4 && a < b) steps.push({ key: 'band', q: 'كم تريد أن تنفق تقريبًا؟', opts: [{ v: `0-${a}`, l: `أقل من ${money(a)}` }, { v: `${a}-${b}`, l: `من ${money(a)} إلى ${money(b)}` }, { v: `${b}-1e9`, l: `أكثر من ${money(b)}` }, { v: '*', l: 'لا يهم' }] })
     const k2 = steps.findIndex((s) => f[s.key] == null)
     let res = pool
@@ -655,7 +676,7 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
         {k2 === -1 ? (
           <>
             <div className="stp">النتيجة</div>
-            <h2>{res.length > 1 ? `هذه أنسب ${Math.min(res.length, 6)} منتجات لك` : res.length ? 'هذا هو الأنسب لك' : 'لم نجد منتجًا بهذه الشروط، جرّب خيارًا آخر'}</h2>
+            <h2>{res.length > 1 ? (res.length === 2 ? 'هذان أنسب منتجين لك' : `هذه أنسب ${Math.min(res.length, 6)} منتجات لك`) : res.length ? 'هذا هو الأنسب لك' : 'لم نجد منتجًا بهذه الشروط، جرّب خيارًا آخر'}</h2>
             <div className="res">{res.slice(0, 6).map((i) => <Card key={i} i={i} />)}</div>
             <button className="back" onClick={() => setF({})}>ابدأ من جديد</button>
           </>

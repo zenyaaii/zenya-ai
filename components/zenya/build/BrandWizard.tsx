@@ -94,6 +94,10 @@ function Pick({ photos, value, onChange, onUpload, demo, none = 'بدون صور
   )
 }
 
+/** Arabic counting: «منتج واحد», «منتجان», «5 منتجات», «13 منتجًا». */
+const count = (n: number, one: string, two: string, few: string, many: string) =>
+  n === 1 ? `${one} واحد${one.endsWith('ة') ? 'ة' : ''}` : n === 2 ? two : `${n.toLocaleString('ar')} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`
+
 export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; onBack?: () => void }) {
   const router = useRouter()
   const { toast } = useNotify()
@@ -176,7 +180,8 @@ export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; 
         benefits: p.benefits.length ? p.benefits : list(a.benefits),
         // When the reader matched no picture to any product (one catalogue shot), that shot goes on each; never a wrong picture beside matched ones.
         products: (p.products.some((x) => x.name.trim()) ? p.products : prods.length ? prods : p.products)
-          .map((x: Product) => (x.photo || !j.product_images?.[0] || prods.some((q: Product) => q.photo) ? x : { ...x, photo: j.product_images[0] })),
+          // Only for a brand of one to three products: on a catalogue of 24 the same shot on every card reads as a mistake.
+          .map((x: Product) => (x.photo || !j.product_images?.[0] || prods.length > 3 || prods.some((q: Product) => q.photo) ? x : { ...x, photo: j.product_images[0] })),
         products_note: p.products_note || S(a.products_note),
         hero: p.hero || j.hero || '',
         checked: false,
@@ -185,8 +190,8 @@ export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; 
       setOthers(Array.isArray(j.other_images) ? j.other_images : [])
       setFound([...(j.images || []), ...ig].filter((u: string, i: number, all: string[]) => all.indexOf(u) === i))
       const got = [
-        S(a.name) && 'الاسم', S(a.tagline) && 'جملتك', a.story?.paragraphs?.length && 'قصتك', prods.length && `${prods.length.toLocaleString('ar')} منتجات`,
-        a.benefits?.length && 'الفوائد', a.steps?.length && 'طريقة الصنع', (a.contact?.phone || a.contact?.email) && 'التواصل', j.images?.length && `${j.images.length.toLocaleString('ar')} صور`,
+        S(a.name) && 'الاسم', S(a.tagline) && 'جملتك', a.story?.paragraphs?.length && 'قصتك', prods.length && count(prods.length, 'منتج', 'منتجان', 'منتجات', 'منتجًا'),
+        a.benefits?.length && 'الفوائد', a.steps?.length && 'طريقة الصنع', (a.contact?.phone || a.contact?.email) && 'التواصل', j.images?.length && count(j.images.length, 'صورة', 'صورتان', 'صور', 'صورة'),
       ].filter(Boolean)
       setRead('ok')
       setReadMsg(`قرأنا ${[f.website.trim() && 'موقعك', j.pdf && (j.pdf_from_site ? 'الكتالوج الذي وجدناه في موقعك' : 'الكتالوج'), ig.length && 'إنستغرام'].filter(Boolean).join(' و')}، وملأنا: ${got.join('، ')}. كل شيء قابل للتعديل.`)
@@ -225,8 +230,9 @@ export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; 
   const look = looks.find((l) => l.id === f.look) || looks[0]
 
   const channels = [
-    f.whatsapp.trim() && { id: 'whatsapp', label: 'رسالة واتساب' }, f.phone.trim() && { id: 'call', label: 'اتصال' },
-    f.store.trim() && { id: 'store', label: 'متجري الإلكتروني' }, f.email.trim() && { id: 'email', label: 'البريد' }, f.instagram.trim() && { id: 'instagram', label: 'رسالة إنستغرام' },
+    // A brand that already sells online sends people to its store before a phone call.
+    f.whatsapp.trim() && { id: 'whatsapp', label: 'رسالة واتساب' }, f.store.trim() && { id: 'store', label: 'متجري الإلكتروني' },
+    f.phone.trim() && { id: 'call', label: 'اتصال' }, f.email.trim() && { id: 'email', label: 'البريد' }, f.instagram.trim() && { id: 'instagram', label: 'رسالة إنستغرام' },
   ].filter(Boolean) as { id: string; label: string }[]
   const buyNow = (channels.some((c) => c.id === f.buy) ? f.buy : channels[0]?.id || '') as Form['buy']
   const contactOk = !!(f.phone.trim() || f.whatsapp.trim() || f.email.trim() || f.store.trim() || f.instagram.trim())
@@ -562,7 +568,7 @@ export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; 
       sub: own ? 'اختر شكل موقعك. ألوان علامتك أولًا: أخذناها من شعارك وصورك. ثم راجع ما سيظهر في موقعك.' : 'اختر شكل موقعك وألوانه، ثم راجع ما سيظهر فيه. إن رفعت شعارك أو صورك أخذنا منها ألوانك.',
       body: (
         <Grid>
-          <Block title="شكل الموقع" hint="الصفحات والمحتوى نفسها في الاثنين. تستطيع تغييره لاحقًا من المحرر.">
+          <Block title="شكل الموقع" hint="الصفحات والمحتوى نفسها في الأشكال الثلاثة. تستطيع تغييره لاحقًا من المحرر.">
             <div className="bw-looks">
               {DESIGNS.map((d) => (
                 <button key={d.id} type="button" data-on={f.design === d.id || undefined} onClick={() => up('design', d.id)} style={{ maxWidth: 260 }}>

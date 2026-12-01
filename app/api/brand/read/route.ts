@@ -384,6 +384,18 @@ export async function POST(req: NextRequest) {
     return k >= 0 && k !== logoAt && kind(k) !== 'text' ? urls[k] || '' : ''
   }
   if (Array.isArray(out.products)) out.products = out.products.slice(0, 24).map((p: any) => { const { photo_index, ...rest } = p || {}; return { ...rest, photo: urlOf(photo_index) } })
+  // One picture matched to many products is a banner or a box shot, not each product's own: it stays on
+  // the first product only, and the rest show their name until the owner adds their picture.
+  if (Array.isArray(out.products)) {
+    const seen = new Map<string, number>()
+    for (const p of out.products) if (p.photo) seen.set(p.photo, (seen.get(p.photo) || 0) + 1)
+    const kept = new Set<string>()
+    out.products = out.products.map((p: any) => {
+      if (!p.photo || (seen.get(p.photo) || 0) < 3) return p
+      if (kept.has(p.photo)) return { ...p, photo: '' }
+      kept.add(p.photo); return p
+    })
+  }
   const heroAt = look && look.hero >= 0 && kind(look.hero) === 'photo' ? look.hero : pics.findIndex((_, i) => kind(i) === 'photo' && pics[i].w >= pics[i].h)
   return NextResponse.json({
     answers: out,
