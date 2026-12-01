@@ -59,6 +59,14 @@ function sitePath(slug: string | null): string {
   return p
 }
 
+/**
+ * Two fields side by side while each has 150 px, one under the other below
+ * that (Anas, 2026-12-01, option «أ»). A fixed `1fr 1fr` let a phone's date
+ * and time inputs, which do not shrink under their own width, push the row
+ * 24 px out of the wellness booking card.
+ */
+const PAIR = 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))'
+
 const AR = {
   name: 'الاسم',
   phone: 'رقم الجوال',
@@ -270,7 +278,7 @@ export default function BookingForm({
         />
       </div>
 
-      <div style={{ display: 'grid', gap: '0.9rem', gridTemplateColumns: showEmail ? '1fr 1fr' : '1fr' }}>
+      <div style={{ display: 'grid', gap: '0.9rem', gridTemplateColumns: PAIR }}>
         <div>
           <label style={labelStyle} htmlFor="bk-phone">{AR.phone}</label>
           <input
@@ -320,7 +328,7 @@ export default function BookingForm({
       )}
 
       {showDateTime && (
-        <div style={{ display: 'grid', gap: '0.9rem', gridTemplateColumns: '1fr 1fr' }}>
+        <div style={{ display: 'grid', gap: '0.9rem', gridTemplateColumns: PAIR }}>
           <div>
             <label style={labelStyle} htmlFor="bk-date">{AR.date}</label>
             <input

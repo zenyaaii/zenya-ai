@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   Award, BadgeCheck, Bug, CalendarDays, Camera, Car, ChevronDown, ChevronLeft, CircleCheck, Clock, Droplets,
@@ -12,6 +12,7 @@ import type { ServiceContent, ServiceNameDisplay, ServiceSocialLinks } from '@/u
 import { getServicePreset } from '@/utils/services/presets'
 import { splitBrandName } from '@/utils/services/brand-name'
 import { mobileOf } from '@/utils/links-first'
+import { readableTone } from '@/utils/colour'
 import { getTypographyPreset } from '@/utils/theme-editor-typography'
 import BookingForm from '@/components/site/BookingForm'
 import NicheView from './NicheView'
@@ -169,6 +170,11 @@ function GeneralServices({
     () =>
       ({
         '--sv-primary': colors.primary,
+        // The two bands painted in the primary carry white type: deepened in its
+        // own hue until white reads at 4.6 («واشلي»'s #1681a0 gave 4.49, and its
+        // softened subheading 3.65, paid re-run 2026-12-01). Most primaries
+        // already read and come back unchanged.
+        '--sv-band': readableTone(colors.primary, '#ffffff', 4.6),
         '--sv-accent': colors.accent,
         '--sv-on-accent': readableOn(colors.accent),
         '--sv-brand': brand,
@@ -362,9 +368,9 @@ function card(isDark: boolean): React.CSSProperties {
   }
 }
 
-function WaGlyph({ className = 'h-5 w-5' }: { className?: string }) {
+function WaGlyph({ className = 'h-5 w-5', style }: { className?: string; style?: CSSProperties }) {
   return (
-    <svg viewBox={WHATSAPP.viewBox} fill="currentColor" aria-hidden className={className}>
+    <svg viewBox={WHATSAPP.viewBox} fill="currentColor" aria-hidden className={className} style={style}>
       <path d={WHATSAPP.path} />
     </svg>
   )
@@ -1087,7 +1093,7 @@ function OfferSection({ inner }: { inner?: boolean }) {
     <Section id="quote" name="offer">
       <Container>
         <motion.div {...rise(rm)} className={`grid grid-cols-1 overflow-hidden ${showForm || hasContact ? 'lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]' : ''}`} style={{ ...card(isDark), borderRadius: 28 }}>
-          <div className="relative p-6 text-white md:p-10" style={{ background: 'var(--sv-primary)' }}>
+          <div className="relative p-6 text-white md:p-10" style={{ background: 'var(--sv-band)' }}>
             <div aria-hidden className="pointer-events-none absolute -left-20 -top-20 h-64 w-64 rounded-full" style={{ background: 'var(--sv-accent)', opacity: 0.18, filter: 'blur(10px)' }} />
             {o.badge ? (
               <span className="relative inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold" style={{ background: 'var(--sv-accent)', color: 'var(--sv-on-accent)' }}>
@@ -1097,7 +1103,7 @@ function OfferSection({ inner }: { inner?: boolean }) {
             <h2 className="relative mt-4 text-balance text-[1.7rem] md:text-[2.2rem]" style={{ fontFamily: 'var(--sv-heading-font)', lineHeight: 1.3, fontWeight: 700 }}>
               {inner ? (o.heading || 'أخبرنا بما تحتاج') : o.heading}
             </h2>
-            {o.subheading ? <p className="relative mt-3 text-base leading-8" style={{ color: 'rgba(255,255,255,0.84)' }}>{o.subheading}</p> : null}
+            {o.subheading ? <p className="relative mt-3 text-base leading-8">{o.subheading}</p> : null}
             {points.length ? (
               <ul className="relative mt-6 space-y-3">
                 {points.map((pt) => (
@@ -1441,14 +1447,14 @@ function FinalCta() {
         <motion.div
           {...rise(rm)}
           className="relative isolate overflow-hidden rounded-[28px] px-6 py-10 text-white md:px-12 md:py-14"
-          style={{ background: 'var(--sv-primary)' }}
+          style={{ background: 'var(--sv-band)' }}
         >
           <div aria-hidden className="absolute -left-24 -top-24 -z-10 h-72 w-72 rounded-full" style={{ background: 'var(--sv-accent)', opacity: 0.2, filter: 'blur(12px)' }} />
           <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
             <div className="max-w-xl">
               <h2 className="text-balance text-[1.6rem] md:text-[2.1rem]" style={{ fontFamily: 'var(--sv-heading-font)', lineHeight: 1.3, fontWeight: 700 }}>{f.heading}</h2>
-              {f.subheading ? <p className="mt-2 text-base leading-8" style={{ color: 'rgba(255,255,255,0.84)' }}>{f.subheading}</p> : null}
-              {f.secondary_text ? <p className="mt-3 flex items-center gap-2 text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}><CircleCheck className="h-4 w-4" style={{ color: 'var(--sv-accent)' }} aria-hidden />{f.secondary_text}</p> : null}
+              {f.subheading ? <p className="mt-2 text-base leading-8">{f.subheading}</p> : null}
+              {f.secondary_text ? <p className="mt-3 flex items-center gap-2 text-sm"><CircleCheck className="h-4 w-4" style={{ color: 'var(--sv-accent)' }} aria-hidden />{f.secondary_text}</p> : null}
             </div>
             <div className="flex flex-col gap-3 sm:flex-row">
               <Btn kind="accent" onClick={() => go('contact')}>{f.cta_label || 'تواصل معنا'}</Btn>
@@ -1528,46 +1534,55 @@ function Footer() {
   const hours = content.areas?.availability
   const maps = mapsLink(content)
   const year = new Date().getFullYear()
+  // A light site ends on its own calm ground, not on a navy band that was the
+  // same on every site (Anas, 2026-12-01, option «ب»): the page colour with 5%
+  // of the brand, the page's ink, brand-coloured icons and a thin rule above.
+  // A night site keeps its surface and white type.
+  const t = isDark
+    ? { ink: '#fff', text: 'rgba(255,255,255,0.85)', lede: 'rgba(255,255,255,0.7)', dim: 'rgba(255,255,255,0.55)', rule: 'rgba(255,255,255,0.1)', icon: undefined }
+    : { ink: 'var(--sv-text)', text: 'var(--sv-text)', lede: 'var(--sv-muted)', dim: 'var(--sv-muted)', rule: 'var(--sv-border)', icon: 'var(--sv-brand)' }
+  const ic = { color: t.icon }
   return (
     <footer
       data-section="footer"
-      className="text-white"
-      style={{ background: isDark ? 'var(--sv-surface)' : 'color-mix(in srgb, var(--sv-primary) 18%, #0b1220)' }}
+      style={isDark
+        ? { background: 'var(--sv-surface)', color: t.ink }
+        : { background: 'color-mix(in srgb, var(--sv-brand) 5%, var(--sv-bg))', color: t.ink, borderTop: '1px solid var(--sv-border)' }}
     >
       <Container className="grid grid-cols-1 gap-10 py-14 md:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,1.2fr)]">
         <div>
           <p className="text-xl font-bold" style={{ fontFamily: 'var(--sv-heading-font)' }}>{content.brand.name}</p>
-          {f.tagline ? <p className="mt-3 max-w-sm text-[0.95rem] leading-7" style={{ color: 'rgba(255,255,255,0.7)' }}>{f.tagline}</p> : null}
-          <SocialRow onDark className="mt-5" />
+          {f.tagline ? <p className="mt-3 max-w-sm text-[0.95rem] leading-7" style={{ color: t.lede }}>{f.tagline}</p> : null}
+          <SocialRow onDark={isDark} className="mt-5" />
         </div>
         <nav aria-label="صفحات الموقع">
-          <p className="text-sm font-semibold" style={{ color: 'rgba(255,255,255,0.55)' }}>الصفحات</p>
+          <p className="text-sm font-semibold" style={{ color: t.dim }}>الصفحات</p>
           <ul className="mt-3 grid grid-cols-2 gap-x-6 md:grid-cols-1">
             {PAGES.map((p) => (
-              <li key={p.view}><button onClick={() => go(p.view)} className="flex min-h-[44px] items-center text-[0.95rem] hover:opacity-75" style={{ color: 'rgba(255,255,255,0.85)' }}>{p.label}</button></li>
+              <li key={p.view}><button onClick={() => go(p.view)} className="flex min-h-[44px] items-center text-[0.95rem] hover:opacity-75" style={{ color: t.text }}>{p.label}</button></li>
             ))}
           </ul>
         </nav>
         <div>
-          <p className="text-sm font-semibold" style={{ color: 'rgba(255,255,255,0.55)' }}>تواصل معنا</p>
-          <ul className="mt-3 space-y-1 text-[0.95rem]" style={{ color: 'rgba(255,255,255,0.85)' }}>
-            {f.phone ? <li><a href={`tel:${f.phone}`} className="flex min-h-[40px] items-center gap-2.5 hover:opacity-75"><Phone className="h-4 w-4 opacity-70" aria-hidden /><bdi dir="ltr">{f.phone}</bdi></a></li> : null}
-            {wa ? <li><a href={wa} target="_blank" rel="noopener noreferrer" className="flex min-h-[40px] items-center gap-2.5 hover:opacity-75"><WaGlyph className="h-4 w-4 opacity-70" />واتساب</a></li> : null}
-            {f.email ? <li><a href={`mailto:${f.email}`} className="flex min-h-[40px] items-center gap-2.5 break-all hover:opacity-75"><Mail className="h-4 w-4 shrink-0 opacity-70" aria-hidden />{f.email}</a></li> : null}
+          <p className="text-sm font-semibold" style={{ color: t.dim }}>تواصل معنا</p>
+          <ul className="mt-3 space-y-1 text-[0.95rem]" style={{ color: t.text }}>
+            {f.phone ? <li><a href={`tel:${f.phone}`} className="flex min-h-[40px] items-center gap-2.5 hover:opacity-75"><Phone className="h-4 w-4 opacity-70" style={ic} aria-hidden /><bdi dir="ltr">{f.phone}</bdi></a></li> : null}
+            {wa ? <li><a href={wa} target="_blank" rel="noopener noreferrer" className="flex min-h-[40px] items-center gap-2.5 hover:opacity-75"><WaGlyph className="h-4 w-4 opacity-70" style={ic} />واتساب</a></li> : null}
+            {f.email ? <li><a href={`mailto:${f.email}`} className="flex min-h-[40px] items-center gap-2.5 break-all hover:opacity-75"><Mail className="h-4 w-4 shrink-0 opacity-70" style={ic} aria-hidden />{f.email}</a></li> : null}
             {f.address ? (
               <li>
                 {maps ? (
-                  <a href={maps} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2.5 py-2 leading-7 hover:opacity-75"><MapPin className="mt-1.5 h-4 w-4 shrink-0 opacity-70" aria-hidden />{f.address}</a>
-                ) : <span className="flex items-start gap-2.5 py-2 leading-7"><MapPin className="mt-1.5 h-4 w-4 shrink-0 opacity-70" aria-hidden />{f.address}</span>}
+                  <a href={maps} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2.5 py-2 leading-7 hover:opacity-75"><MapPin className="mt-1.5 h-4 w-4 shrink-0 opacity-70" style={ic} aria-hidden />{f.address}</a>
+                ) : <span className="flex items-start gap-2.5 py-2 leading-7"><MapPin className="mt-1.5 h-4 w-4 shrink-0 opacity-70" style={ic} aria-hidden />{f.address}</span>}
               </li>
             ) : null}
-            {hours ? <li className="flex items-start gap-2.5 py-2 leading-7"><Clock className="mt-1.5 h-4 w-4 shrink-0 opacity-70" aria-hidden />{hours}</li> : null}
+            {hours ? <li className="flex items-start gap-2.5 py-2 leading-7"><Clock className="mt-1.5 h-4 w-4 shrink-0 opacity-70" style={ic} aria-hidden />{hours}</li> : null}
           </ul>
         </div>
       </Container>
-      <div className="border-t" style={{ borderColor: 'rgba(255,255,255,0.1)' }}>
+      <div className="border-t" style={{ borderColor: t.rule }}>
         <Container className="py-5 text-xs" >
-          <p style={{ color: 'rgba(255,255,255,0.55)' }}>{f.legal || `© ${year} ${content.brand.name}`}</p>
+          <p style={{ color: t.dim }}>{f.legal || `© ${year} ${content.brand.name}`}</p>
         </Container>
       </div>
     </footer>

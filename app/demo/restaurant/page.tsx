@@ -13,6 +13,8 @@ import { BookingProvider } from '@/components/site/BookingContext'
 const DEMO: RestaurantContent = {
   ...RESTAURANT_MOCK_CONTENT,
   reservations: { ...RESTAURANT_MOCK_CONTENT.reservations, provider: { type: 'form' } },
+  // A built site carries the owner's mobile for WhatsApp (2026-12-01): the phone's call bar shows it.
+  social_links: { ...RESTAURANT_MOCK_CONTENT.social_links, whatsapp: '+966 55 555 0140' },
   google_wall: RESTAURANT_MOCK_CONTENT.google_wall ?? {
     photos: [
       ...RESTAURANT_MOCK_CONTENT.gallery.images.map((g) => g.url),

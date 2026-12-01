@@ -26,7 +26,7 @@ import { RESTAURANT_PRESETS } from "@/utils/restaurant/presets"
 import { placeExample } from "@/lib/place-examples"
 import type { RestaurantColors } from "@/utils/restaurant/types"
 import { calmFor, inkOn, type CalmPalette } from "@/utils/colour"
-import { ltr } from "@/utils/links-first"
+import { ltr, mobileOf } from "@/utils/links-first"
 import { hoursFromGoogle, type BarberGoogle } from "@/utils/services/barber"
 import type { RestaurantInput, RestaurantTypeId } from "@/utils/restaurant/input"
 import ImageUploadField from "@/components/ImageUploadField"
@@ -81,6 +81,8 @@ type Form = {
   restaurant_type: RestaurantTypeId | ""
   address: string
   phone: string
+  /** His mobile for WhatsApp: filled from Google's number when that is a mobile. */
+  whatsapp: string
   email: string
   map_link: string
   hours: Hour[]
@@ -168,6 +170,7 @@ function buildSampleForm(): Form {
     restaurant_type: "fine_dining",
     address: "شارع غورو، الجميزة، بيروت",
     phone: "+961 1 555 0140",
+    whatsapp: "+961 3 555 014",
     email: "reservations@darnoor.com",
     map_link: "https://maps.google.com/?q=Gouraud+St+Beirut",
     hours: DEFAULT_HOURS.map((h) => ({ ...h })),
@@ -216,7 +219,7 @@ function buildSampleForm(): Form {
 
 const initialForm = (): Form => ({
   brand_name: "", cuisine: "", city: "", neighborhood: "", restaurant_type: "",
-  address: "", phone: "", email: "", map_link: "",
+  address: "", phone: "", whatsapp: "", email: "", map_link: "",
   hours: DEFAULT_HOURS.map((h) => ({ ...h })),
   categories: [{ id: newId(), name: "القائمة", description: "", items: [emptyItem()] }],
   story_brief: "", chef_name: "", chef_title: "", chef_bio_brief: "",
@@ -505,6 +508,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
           brand_latin: p.brand_latin || found.latin || "",
           country: found.contact?.country || p.country,
           phone: p.phone || found.contact?.phone || "",
+          whatsapp: p.whatsapp || mobileOf(found.contact?.phone),
           address: p.address || found.contact?.address || "",
           city: p.city || found.contact?.city || "",
           neighborhood: p.neighborhood || found.contact?.area || "",
@@ -793,10 +797,12 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
       location: {
         address: form.address.trim(),
         phone: form.phone.trim(),
+        whatsapp: form.whatsapp.trim() || mobileOf(form.phone) || undefined,
         email: form.email.trim(),
         map_link: form.map_link.trim() || undefined,
         hours: form.hours,
       },
+      links: { instagram: form.instagram.trim() || undefined },
       menu: {
         categories: form.categories
           .filter((c) => c.name.trim().length >= 2)
@@ -1038,6 +1044,9 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
               </Field>
               <Field label="الهاتف" required>
                 <Input dir="ltr" inputMode="tel" value={form.phone} onChange={(e) => update("phone", e.target.value)} placeholder={pex.phone} />
+              </Field>
+              <Field label="واتساب" hint={form.phone.trim() && !form.whatsapp.trim() && !mobileOf(form.phone) ? "رقم الهاتف ليس جوالًا، فلا يصله واتساب. اكتب رقم جوالك بمفتاح الدولة." : "رقم جوال بمفتاح الدولة. يظهر زرًّا في موقعك ليراسلك الضيوف."}>
+                <Input dir="ltr" inputMode="tel" value={form.whatsapp} onChange={(e) => update("whatsapp", e.target.value)} placeholder={pex.phone} />
               </Field>
               <Field label="البريد الإلكتروني" required hint="تصلك عليه رسائل الحجز، ويظهر في موقعك ليراسلك الزوار.">
                 <Input type="email" dir="ltr" value={form.email} onChange={(e) => update("email", e.target.value)} placeholder="reservations@restaurant.com" />
@@ -1420,6 +1429,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
               { label: "المدينة", value: [form.city, form.neighborhood].filter(Boolean).join("، ") },
               { label: "العنوان", value: form.address },
               { label: "الهاتف", value: form.phone },
+              { label: "واتساب", value: form.whatsapp.trim() || mobileOf(form.phone) },
               { label: "البريد الإلكتروني", value: form.email },
               { label: `عن ${place}`, value: form.story_brief },
               { label: "الشيف", value: [form.chef_name, form.chef_title].filter(Boolean).join(" · ") },

@@ -25,6 +25,7 @@ import { shownDishPhoto } from '@/lib/dish-photos'
 import GoogleWall from './GoogleWall'
 import { inkOn, luminance, readableTone, rgbOf } from '@/utils/colour'
 import { splitName } from '@/utils/name-split'
+import { WHATSAPP } from '@/components/marketing/BrandMarks'
 
 export type RestaurantView = 'home' | 'menu' | 'gallery' | 'visit' | 'about' | 'reviews'
 
@@ -53,6 +54,7 @@ const telOf = (p: string) => p.replace(/[^\d+]/g, '')
 /** A phone number inside an Arabic line, read left to right («6626 096 55 966+» before). */
 const Num = ({ p }: { p: string }) => <bdi dir="ltr">{p}</bdi>
 const PhoneIcon = () => <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" /></svg>
+const WaIcon = () => <svg viewBox={WHATSAPP.viewBox} width="18" height="18" fill="#1fae55" aria-hidden="true"><path d={WHATSAPP.path} /></svg>
 const PinIcon = () => <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" /><circle cx="12" cy="10" r="2.5" /></svg>
 
 /**
@@ -71,14 +73,18 @@ function LatinName({ latin, at }: { latin?: string; at: 'nav' | 'foot' }) {
 
 /**
  * On a phone, a bar along the bottom: call the restaurant, and the way there
- * (Anas, 2026-11-30, option «أ»: the number was only in the footer). It
+ * (Anas, 2026-11-30, option «أ»: the number was only in the footer), with
+ * «واتساب» between them when the owner has one (2026-12-01, option «أ»). It
  * tells the site's floating parts (the WhatsApp button, the cookie note, the
  * free plan's badge) to sit above it.
  */
 function CallBar({ content, isDark }: { content: RestaurantContent; isDark: boolean }) {
   const phone = content.hours_location?.phone
-  if (!phone) return null
-  const map = content.hours_location.map_link
+  const wa = content.social_links?.whatsapp ? normaliseWhatsapp(content.social_links.whatsapp) : ''
+  if (!phone && !wa) return null
+  const map = content.hours_location?.map_link
+  const cols = [phone, wa, map].filter(Boolean).length
+  const quiet = { border: '1px solid var(--rb-border)', color: 'var(--rb-text)', fontWeight: 500 }
   return (
     <>
       <style>{'@media (max-width: 767px){:root{--zy-bottom-bar:74px}}'}</style>
@@ -88,12 +94,19 @@ function CallBar({ content, isDark }: { content: RestaurantContent; isDark: bool
         className="fixed inset-x-0 bottom-0 z-40 border-t md:hidden"
         style={{ background: isDark ? 'rgba(10,10,12,0.94)' : 'rgba(255,255,255,0.95)', borderColor: 'var(--rb-border)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
-        <div className={`grid gap-2 px-4 py-3 ${map ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          <a href={`tel:${telOf(phone)}`} className="inline-flex min-h-[48px] items-center justify-center gap-2 text-[0.88rem]" style={{ background: 'var(--rb-accent)', color: 'var(--rb-on-accent)', fontWeight: 600 }}>
-            <PhoneIcon /> اتصل بالمطعم
-          </a>
+        <div className="grid gap-2 px-4 py-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+          {phone ? (
+            <a href={`tel:${telOf(phone)}`} className="inline-flex min-h-[48px] items-center justify-center gap-2 text-[0.88rem]" style={{ background: 'var(--rb-accent)', color: 'var(--rb-on-accent)', fontWeight: 600 }}>
+              <PhoneIcon /> {cols === 3 ? 'اتصل' : 'اتصل بالمطعم'}
+            </a>
+          ) : null}
+          {wa ? (
+            <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] items-center justify-center gap-2 text-[0.88rem]" style={quiet}>
+              <WaIcon /> واتساب
+            </a>
+          ) : null}
           {map ? (
-            <a href={map} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] items-center justify-center gap-2 text-[0.88rem]" style={{ border: '1px solid var(--rb-border)', color: 'var(--rb-text)', fontWeight: 500 }}>
+            <a href={map} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[48px] items-center justify-center gap-2 text-[0.88rem]" style={quiet}>
               <PinIcon /> الاتجاهات
             </a>
           ) : null}
@@ -1467,34 +1480,35 @@ function Footer({ content, isDark }: { content: RestaurantContent; isDark: boole
                   email shows below. */}
               {content.social_links && (
                 <>
+                  {/* WhatsApp first: it is where a guest asks before he books (2026-12-01, option «أ»). */}
+                  {content.social_links.whatsapp && (
+                    <a href={normaliseWhatsapp(content.social_links.whatsapp)} target="_blank" rel="noopener noreferrer"
+                       className="block hover:opacity-80 transition" style={{ color: 'var(--rb-text)' }}>
+                      واتساب
+                    </a>
+                  )}
                   {content.social_links.instagram && (
                     <a href={content.social_links.instagram} target="_blank" rel="noopener noreferrer"
                        className="block hover:opacity-80 transition" style={{ color: 'var(--rb-text)' }}>
-                      Instagram
+                      إنستغرام
                     </a>
                   )}
                   {content.social_links.facebook && (
                     <a href={content.social_links.facebook} target="_blank" rel="noopener noreferrer"
                        className="block hover:opacity-80 transition" style={{ color: 'var(--rb-text)' }}>
-                      Facebook
+                      فيسبوك
                     </a>
                   )}
                   {content.social_links.tiktok && (
                     <a href={content.social_links.tiktok} target="_blank" rel="noopener noreferrer"
                        className="block hover:opacity-80 transition" style={{ color: 'var(--rb-text)' }}>
-                      TikTok
+                      تيك توك
                     </a>
                   )}
                   {content.social_links.youtube && (
                     <a href={content.social_links.youtube} target="_blank" rel="noopener noreferrer"
                        className="block hover:opacity-80 transition" style={{ color: 'var(--rb-text)' }}>
-                      YouTube
-                    </a>
-                  )}
-                  {content.social_links.whatsapp && (
-                    <a href={normaliseWhatsapp(content.social_links.whatsapp)} target="_blank" rel="noopener noreferrer"
-                       className="block hover:opacity-80 transition" style={{ color: 'var(--rb-text)' }}>
-                      WhatsApp
+                      يوتيوب
                     </a>
                   )}
                   {content.social_links.website && (

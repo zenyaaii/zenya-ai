@@ -30,6 +30,8 @@ export const restaurantInputSchema = z.object({
   location: z.object({
     address: z.string().min(4).max(200),
     phone: z.string().min(4).max(40),
+    /** A mobile with its country code: the call bar's «واتساب» and the footer's. */
+    whatsapp: z.string().max(40).optional(),
     email: z.string().email().max(120),
     map_link: z.string().url().max(500).optional(),
     hours: z
@@ -89,6 +91,8 @@ export const restaurantInputSchema = z.object({
     signature_dish_image_urls: z.array(z.string().url().max(800)).max(8).optional()
   }),
   press_outlets: z.array(z.string().min(2).max(60)).max(8).optional(),
+  /** The owner's own accounts, as he gave them in «روابطك أولًا». */
+  links: z.object({ instagram: z.string().max(200).optional() }).optional(),
   // The owner's own rating and reviews. The generator never writes reviews itself.
   social_proof: z.object({
     review_rating: z.number().min(1).max(5).optional(),
