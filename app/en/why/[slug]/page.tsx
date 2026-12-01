@@ -12,7 +12,8 @@ export function generateStaticParams() {
   return ARTICLES_EN.map((a) => ({ slug: a.slug }))
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
+export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const a = getArticleEn(params.slug)
   if (!a) return {}
   const arTwin = `${SITE}/why/${a.key}`
@@ -35,7 +36,8 @@ export function generateMetadata({ params }: { params: { slug: string } }): Meta
   }
 }
 
-export default function EnWhyArticle({ params }: { params: { slug: string } }) {
+export default async function EnWhyArticle(props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   const a = getArticleEn(params.slug)
   if (!a) notFound()
 

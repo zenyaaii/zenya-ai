@@ -75,11 +75,12 @@ function parsePlan(raw: string | string[] | undefined): PlanId {
  * ?plan=onetime and ?plan=hosting, and both are labelled as legacy when they
  * render.
  */
-export default async function CheckoutPage({
-  searchParams,
-}: {
-  searchParams: { plan?: string }
-}) {
+export default async function CheckoutPage(
+  props: {
+    searchParams: Promise<{ plan?: string }>
+  }
+) {
+  const searchParams = await props.searchParams;
   const plan = parsePlan(searchParams.plan)
 
   const supabase = createClient()

@@ -25,10 +25,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-export default function DemoEditorPage({
-  searchParams,
-}: {
-  searchParams: { type?: string }
-}) {
+export default async function DemoEditorPage(
+  props: {
+    searchParams: Promise<{ type?: string }>
+  }
+) {
+  const searchParams = await props.searchParams;
   return <EditorDemoView type={parseDemoType(searchParams.type)} />
 }

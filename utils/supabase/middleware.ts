@@ -29,7 +29,7 @@ export async function updateSession(request: NextRequest, forwardedHeaders?: Hea
   // Supabase still serves the same frame policy.
   const withFrameHeaders = (res: typeof response) => {
     res.headers.delete('X-Frame-Options')
-    res.headers.set('Content-Security-Policy', "frame-ancestors 'self' https://admin.shopify.com https://*.myshopify.com https://*.spin.dev;")
+    res.headers.set('Content-Security-Policy', "frame-ancestors 'self' https://admin.shopify.com https://*.myshopify.com https://*.spin.dev; base-uri 'self'; object-src 'none';")
     return res
   }
 

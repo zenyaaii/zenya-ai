@@ -12,7 +12,8 @@ export function generateStaticParams() {
   return TEMPLATE_PAGES_EN.map((t) => ({ slug: t.slug }))
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
+export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const t = getTemplatePageEn(params.slug)
   if (!t) return {}
   const enUrl = `${SITE}/en/websites/${t.slug}`
@@ -34,7 +35,8 @@ export function generateMetadata({ params }: { params: { slug: string } }): Meta
   }
 }
 
-export default function TemplateLandingPageEn({ params }: { params: { slug: string } }) {
+export default async function TemplateLandingPageEn(props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   const t = getTemplatePageEn(params.slug)
   if (!t) notFound()
 

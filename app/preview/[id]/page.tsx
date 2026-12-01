@@ -21,13 +21,14 @@ const TYPE_TO_ROUTE: Record<string, string> = {
   collective: 'collective',
 }
 
-export default async function PreviewPage({
-  params,
-  searchParams
-}: {
-  params: { id: string }
-  searchParams: { [key: string]: string | string[] | undefined }
-}) {
+export default async function PreviewPage(
+  props: {
+    params: Promise<{ id: string }>
+    searchParams: Promise<{ [key: string]: string | string[] | undefined }>
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = createClient()
   const { data: theme } = await supabase.from('themes').select('*').eq('id', params.id).single()
 

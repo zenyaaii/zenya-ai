@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { headers } from 'next/headers'
+import { headers, type UnsafeUnwrappedHeaders } from 'next/headers';
 import LaylShell from '@/components/zenya/redesign/layl'
 import { Hero } from '@/components/zenya/chrome/Parts'
 
@@ -16,7 +16,7 @@ export const metadata = { title: 'الصفحة غير موجودة', robots: { i
  * x-zenya-site header middleware sets) it is a plain, unbranded line.
  */
 export default function NotFound() {
-  if (headers().get('x-zenya-site') === '1') {
+  if ((headers() as unknown as UnsafeUnwrappedHeaders).get('x-zenya-site') === '1') {
     return (
       <main dir="rtl" style={{ minHeight: '70vh', display: 'grid', placeItems: 'center', padding: 24, fontFamily: 'system-ui, sans-serif', textAlign: 'center' }}>
         <div>

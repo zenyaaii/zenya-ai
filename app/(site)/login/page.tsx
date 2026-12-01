@@ -35,11 +35,12 @@ function safeNext(raw: string | undefined): string {
   return raw
 }
 
-export default function LoginPage({
-  searchParams,
-}: {
-  searchParams?: { mode?: string; next?: string }
-}) {
+export default async function LoginPage(
+  props: {
+    searchParams?: Promise<{ mode?: string; next?: string }>
+  }
+) {
+  const searchParams = await props.searchParams;
   const asked = searchParams?.mode
   const initialMode: Mode =
     asked === 'signup' || asked === 'forgot' || asked === 'signin' ? asked : 'signin'

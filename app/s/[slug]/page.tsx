@@ -5,9 +5,8 @@ import { lookupPublishedTheme, recordView, buildSiteMetadata, PublicSiteBody } f
 export const dynamic = 'force-dynamic'
 export const revalidate = 60
 
-export async function generateMetadata(
-  { params }: { params: { slug: string } },
-): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const theme = await lookupPublishedTheme(params.slug)
   if (!theme) {
     return { title: 'الموقع غير موجود', robots: { index: false, follow: false } }
@@ -15,7 +14,8 @@ export async function generateMetadata(
   return buildSiteMetadata(theme)
 }
 
-export default async function PublicSitePage({ params }: { params: { slug: string } }) {
+export default async function PublicSitePage(props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   const theme = await lookupPublishedTheme(params.slug)
   if (!theme) notFound()
 

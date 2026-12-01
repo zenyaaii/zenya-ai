@@ -1,4 +1,4 @@
-import { cookies, headers } from 'next/headers'
+import { cookies, headers, type UnsafeUnwrappedCookies, type UnsafeUnwrappedHeaders } from 'next/headers';
 import { DEFAULT_LOCALE, ENGLISH_ENABLED, LOCALE_COOKIE, isLocale, type Locale } from './config'
 import { isAppPath, isEnglishPath } from '@/lib/i18n-routes'
 import { translator } from './index'
@@ -17,7 +17,7 @@ export function resolveLocale(): Locale {
   // Paused: everything is Arabic, including any stale locale cookie.
   if (!ENGLISH_ENABLED) return DEFAULT_LOCALE
 
-  const pathname = headers().get('x-pathname') || ''
+  const pathname = (headers() as unknown as UnsafeUnwrappedHeaders).get('x-pathname') || ''
 
   // The English marketing section is English outright.
   if (isEnglishPath(pathname)) return 'en'
@@ -29,7 +29,7 @@ export function resolveLocale(): Locale {
   // Only the app surfaces translate at runtime, so only they read the cookie.
   if (!isAppPath(pathname)) return DEFAULT_LOCALE
 
-  const cookie = cookies().get(LOCALE_COOKIE)?.value
+  const cookie = (cookies() as unknown as UnsafeUnwrappedCookies).get(LOCALE_COOKIE)?.value
   return isLocale(cookie) ? cookie : DEFAULT_LOCALE
 }
 

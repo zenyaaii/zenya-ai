@@ -40,7 +40,8 @@ async function loadOwn(req: NextRequest, id: string) {
  * Re-polls Vercel for current verification state and updates the row.
  * Cheap to call on focus / interval.
  */
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const ctx = await loadOwn(req, params.id)
   if ('error' in ctx) return ctx.error
 
@@ -118,7 +119,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
  * DELETE /api/domains/[id]
  * Removes the domain from the Vercel project + soft-deletes the row.
  */
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const ctx = await loadOwn(req, params.id)
   if ('error' in ctx) return ctx.error
 

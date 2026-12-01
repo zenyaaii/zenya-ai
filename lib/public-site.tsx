@@ -140,7 +140,7 @@ export async function lookupPublishedTheme(slug: string): Promise<PublicTheme | 
  * call sites.
  */
 export async function recordView(themeId: string, slug: string) {
-  const h = headers()
+  const h = await headers()
   const country = h.get('x-vercel-ip-country') || null
   const referrer = h.get('referer') || null
   const userAgent = h.get('user-agent') || null

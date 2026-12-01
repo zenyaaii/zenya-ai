@@ -19,7 +19,8 @@ function admin() {
  * Returns the theme's current SEO overrides + the auto-derived resolved values
  * (so the editor can show placeholders and the live SERP preview).
  */
-export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const supabase = createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
@@ -46,7 +47,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
  * Merges the given SEO overrides into themes.content.seo (leaving the rest of
  * the content untouched). Empty string clears an override.
  */
-export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const supabase = createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
@@ -111,7 +113,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     else delete next.noindex
   }
 
-  ;(content as any).seo = next
+  (content as any).seo = next
 
   const { data, error } = await a
     .from('themes')

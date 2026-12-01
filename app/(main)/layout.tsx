@@ -38,8 +38,8 @@ import { LaylProduct } from '@/components/zenya/redesign/layl'
  * builder draws its panels white in its own classes, and on the night they
  * would be white boxes in the dark; the theme button still switches it.
  */
-export default function MainLayout({ children }: { children: ReactNode }) {
-  const path = headers().get('x-pathname') || ''
+export default async function MainLayout({ children }: { children: ReactNode }) {
+  const path = (await headers()).get('x-pathname') || ''
   const paper = path === '/build' || path.startsWith('/build/')
   return <LaylProduct mode={paper ? 'light' : 'dark'}>{children}</LaylProduct>
 }

@@ -9,8 +9,9 @@ import { STYLES } from '@/components/zenya/redesign'
 
 export const metadata: Metadata = { title: 'نمط مقترح للموقع', robots: { index: false, follow: false } }
 
-export default function Page({ params }: { params: { s: string } }) {
-  const S = STYLES[params.s]
-  if (!S) notFound()
-  return <div className={dashFont.variable}><S.Home /></div>
+export default async function Page(props: { params: Promise<{ s: string }> }) {
+ const params = await props.params;
+ const S = STYLES[params.s]
+ if (!S) notFound()
+ return <div className={dashFont.variable}><S.Home /></div>
 }
