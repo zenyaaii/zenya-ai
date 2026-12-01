@@ -8,7 +8,10 @@ import { BRAND_LOOKS } from './brand-looks'
  * with v: 2). Every answer the wizard took has a field here, at the same path
  * the site reads it from. Old studio sites keep STUDIO_EDITOR_CONFIG.
  */
-const has = (path: (s: any) => unknown[] | undefined) => (c: any) => !(path(c?.studio) || []).length
+/** The editor hands a panel the site's content itself (as the restaurant's
+ *  config reads it); the root is accepted too, so either shape works. */
+const root = (c: any) => (c?.studio?.v === 2 ? c.studio : c)
+const has = (path: (s: any) => unknown[] | undefined) => (c: any) => !(path(root(c)) || []).length
 
 export const BRAND_EDITOR_CONFIG: EditorConfig = {
   contentKey: 'studio',
@@ -30,12 +33,13 @@ export const BRAND_EDITOR_CONFIG: EditorConfig = {
     {
       id: 'brand', label: 'العلامة والواجهة', icon: Sparkles, ic: 'home',
       fields: [
-        { type: 'choice', path: 'design', label: 'شكل الموقع', fallback: 'tropic', options: [{ value: 'tropic', label: 'موسم: الصور أولًا' }, { value: 'shelf', label: 'رفّ: المنتجات أولًا' }], hints: { tropic: 'صورة واجهة تملأ الشاشة وخط عريض. أجمل مع صور كثيرة.', shelf: 'العبوات والأحجام في الأعلى. أوضح للتجار، وجميل حتى بصور قليلة.' } },
+        { type: 'choice', path: 'design', label: 'شكل الموقع', fallback: 'tropic', options: [{ value: 'tropic', label: 'موسم: الصور أولًا' }, { value: 'shelf', label: 'رفّ: المنتجات أولًا' }, { value: 'pulse', label: 'نبض: حركة وأقسام' }], hints: { tropic: 'صورة واجهة تملأ الشاشة وخط عريض. أجمل مع صور كثيرة.', shelf: 'العبوات والأحجام في الأعلى. أوضح للتجار، وجميل حتى بصور قليلة.', pulse: 'منتجاتك تمرّ في الواجهة، وأقسام تتحرك مع التمرير، ومساعد يختار للزائر. الأجمل مع منتجات كثيرة لها أقسام.' } },
         { type: 'text', path: 'brand.name', label: 'اسم العلامة' },
         { type: 'text', path: 'brand.kind', label: 'ماذا تبيع، في كلمات' },
         { type: 'text', path: 'brand.tagline', label: 'جملتك (العنوان الكبير)' },
         { type: 'textarea', path: 'brand.intro', label: 'سطران عنك', rows: 3 },
         { type: 'text', path: 'brand.city', label: 'المدينة' },
+        { type: 'text', path: 'brand.since', label: 'سنة البداية (اختياري)' },
         { type: 'image', path: 'brand.logo', label: 'الشعار', optional: true },
         { type: 'image', path: 'hero.photo', label: 'صورة الواجهة', optional: true },
       ],
@@ -84,8 +88,22 @@ export const BRAND_EDITOR_CONFIG: EditorConfig = {
             { type: 'text', path: 'name', label: 'الاسم' }, { type: 'text', path: 'size', label: 'الحجم أو النوع' },
             { type: 'textarea', path: 'text', label: 'سطر عنه', rows: 2 }, { type: 'text', path: 'price', label: 'السعر (اختياري)' },
             { type: 'image', path: 'photo', label: 'الصورة', optional: true },
+            { type: 'text', path: 'category', label: 'القسم (مثل: عصائر، صابون)' },
+            { type: 'text', path: 'latin', label: 'الاسم بالإنجليزية (اختياري)' },
+            { type: 'strings', path: 'photos', label: 'صور أخرى للمنتج (روابط)', addLabel: 'أضف صورة' },
+            { type: 'url', path: 'link', label: 'رابطه في متجرك (اختياري)' },
           ] },
         { type: 'text', path: 'products.note', label: 'ملاحظة تحت المنتجات' },
+      ],
+    },
+    {
+      id: 'highlight', label: 'المنتج المميز', icon: Star, hideable: true, empty: (c: any) => !root(c)?.highlight,
+      fields: [
+        { type: 'number', path: 'highlight.product', label: 'رقم المنتج في القائمة (الأول = 0)' },
+        { type: 'text', path: 'highlight.heading', label: 'العنوان' },
+        { type: 'strings', path: 'highlight.points', label: 'ما يميّزه', addLabel: 'أضف نقطة' },
+        { type: 'array', path: 'highlight.stats', label: 'أرقام', itemLabel: 'رقم', itemTitle: 'value', itemSub: 'label', makeItem: () => ({ value: '', label: '' }),
+          itemFields: [{ type: 'text', path: 'value', label: 'الرقم' }, { type: 'text', path: 'label', label: 'ماذا يعني' }] },
       ],
     },
     {
