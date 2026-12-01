@@ -54,6 +54,8 @@ execFileSync(path.join(ROOT, 'node_modules', '.bin', 'esbuild'), [
   path.join(ROOT, 'lib', 'qa', 'index.ts'), '--bundle', '--platform=node', '--format=cjs', `--outfile=${LIB}`, '--log-level=error', `--tsconfig=${path.join(ROOT, 'tsconfig.json')}`,
 ], { stdio: 'inherit' })
 const Q = require(LIB)
+/** A mobile number, with or without its «+»: the only kind that can take WhatsApp (utils/links-first.ts). */
+const mobile = (p) => { const d = String(p || '').replace(/[^\d+]/g, '').replace(/^00/, '+'); return !!d && !!Q.mobileOf(d.startsWith('+') ? d : '+' + d) }
 const PROBE = fs.readFileSync(path.join(ROOT, 'scripts', 'qa', 'probe.js'), 'utf8')
 const PROBE_FN = PROBE.slice(PROBE.indexOf('async function __qaProbe'))
 
@@ -487,7 +489,9 @@ function judge(site, ref, visits, mode, google) {
   const expWa = ref?.actions?.whatsapp || ref?.actions?.phone
   if (expWa) {
     if (!wa.length && ref.actions.whatsapp) { add(5, 'high', 'لا يوجد زر واتساب مع أن رقم الواتساب في البيانات', { detail: `الرقم: ${ref.actions.whatsapp}` }); g5 -= 20 }
-    else if (!wa.length) { add(5, 'medium', 'لا يوجد زر واتساب', { detail: `في البيانات رقم هاتف فقط (${ref.actions.phone}) ولا رقم واتساب — الزائر العربي يراسل قبل أن يتصل` }); g5 -= 8 }
+    // Only a mobile can take WhatsApp: no button for a landline or a short
+    // unified line is right, not a gap (the Zyda run, 2026-12-01: +965 1840 444).
+    else if (!wa.length && mobile(ref.actions.phone)) { add(5, 'medium', 'لا يوجد زر واتساب', { detail: `في البيانات رقم جوال فقط (${ref.actions.phone}) ولا رقم واتساب — الزائر العربي يراسل قبل أن يتصل` }); g5 -= 8 }
     const wrong = wa.filter((l) => { const d = (/wa\.me\/(\d+)/.exec(l.href) || /phone=(\d+)/.exec(l.href) || [])[1]; return d && !Q.samePhone(d, expWa) && !(ref.actions.phone && Q.samePhone(d, ref.actions.phone)) })
     if (wrong.length) { add(5, 'high', 'زر واتساب يذهب لرقم آخر', { detail: wrong.slice(0, 2).map((l) => `«${l.text}» → ${l.href}`).join('، '), pages: [wrong[0].page] }); g5 -= 25 }
     const noNum = wa.filter((l) => !/wa\.me\/\d|phone=\d/.test(l.href))
@@ -496,7 +500,12 @@ function judge(site, ref, visits, mode, google) {
   if (ref?.actions?.phone) {
     if (!tel.length) { add(5, 'medium', 'لا يوجد زر اتصال', { detail: `الرقم في البيانات: ${ref.actions.phone}` }); g5 -= 8 }
     const wrong = tel.filter((l) => !Q.samePhone(l.href, ref.actions.phone) && !(ref.actions.whatsapp && Q.samePhone(l.href, ref.actions.whatsapp)))
-    if (wrong.length) { add(5, 'high', 'زر الاتصال يتصل برقم آخر', { detail: wrong.slice(0, 2).map((l) => l.href).join('، ') }); g5 -= 20 }
+    // Another business's site lists every branch, and Google gave us one: a
+    // call button to another branch is not a wrong number, so it only counts
+    // there when no button reaches the number Google has.
+    const chain = ref.template === 'external'
+    if (wrong.length && !chain) { add(5, 'high', 'زر الاتصال يتصل برقم آخر', { detail: wrong.slice(0, 2).map((l) => l.href).join('، ') }); g5 -= 20 }
+    else if (wrong.length && tel.length && !tel.some((l) => Q.samePhone(l.href, ref.actions.phone))) { add(5, 'medium', 'لا زر اتصال برقم جوجل', { detail: `رقم جوجل ${ref.actions.phone}، وأزرار الاتصال: ${wrong.slice(0, 2).map((l) => l.href.replace(/^tel:/i, '')).join('، ')} — قد تكون فروعًا أخرى` }); g5 -= 5 }
   }
   if (ref?.actions?.maps && !maps.length) { add(5, 'medium', 'لا يوجد رابط للخريطة', { detail: 'العنوان موجود ولا يوجد زر «افتح في الخرائط»' }); g5 -= 8 }
   if (ref?.actions?.email) {
@@ -540,7 +549,9 @@ function judge(site, ref, visits, mode, google) {
   const gates = { 1: clamp(g1), 2: clamp(g2), 3: clamp(g3), 4: clamp(g4), 5: clamp(g5), 7: clamp(g7) }
   const W = { 1: 1, 2: 1, 3: 1.5, 4: 1, 5: 1.2, 7: 1 }
   const overall = clamp(Object.entries(gates).reduce((a, [k, v]) => a + v * W[k], 0) / Object.values(W).reduce((a, b) => a + b, 0))
-  return { gates, overall, findings: F, factPct, inventory: inv, words, images: imgs, colorStats }
+  // What a visitor can tap to reach the business, counted the same way on every site (comparisons, the admin tab).
+  const reach = { whatsapp: wa.length, call: tel.length, map: maps.length }
+  return { gates, overall, findings: F, factPct, inventory: inv, words, images: imgs, colorStats, reach }
 }
 
 const kindAr = (k) => ({ bg: 'خلفية', text: 'لون نص', border: 'حد', icon: 'أيقونة', gradient: 'تدرج' }[k] || k)
@@ -627,7 +638,7 @@ function externalRef(f) {
   for (const r of f.reviews || []) add('التقييمات', 'تقييم', [r.split(/\s+/).slice(0, 6).join(' ')])
   return {
     template: 'external', name: f.name, pages: (f.pages || ['/']).map((p) => ({ path: p, label: p })), facts, absent: [], forbidden: Q.referenceFor({ businessType: 'x', content: {} }).forbidden,
-    palette: f.palette ? { colors: f.palette, source: 'brand' } : null, actions: { whatsapp: f.whatsapp || f.phone, phone: f.phone, maps: !!f.address }, claims: [],
+    palette: f.palette ? { colors: f.palette, source: 'brand' } : null, actions: { whatsapp: f.whatsapp, phone: f.phone, maps: !!f.address }, claims: [],
     // only what we were told: an inventory of zeros would score their sections against our data
     inventory: Object.fromEntries([['الخدمات', f.services], ['الأسعار', f.prices], ['التقييمات', f.reviews]].filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, v.length])),
   }
