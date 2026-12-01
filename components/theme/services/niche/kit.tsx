@@ -15,6 +15,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ServiceContent } from '@/utils/services/types'
 import { DAYS_AR, openState, timeAr } from '@/utils/services/barber'
 import { useBookingContext } from '@/components/site/BookingContext'
+import { inkOn } from '@/utils/colour'
+import { mobileOf } from '@/utils/links-first'
 
 /** Niche fields the wizard's new questions fill. Each is optional. */
 export type NicheExtra = {
@@ -67,7 +69,8 @@ export function lum(hex?: string): number {
   const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 })
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
-export const onColor = (hex: string) => (lum(hex) > 0.36 ? '#121212' : '#ffffff')
+/** The label on a filled colour: white or near-black, whichever reads (WCAG contrast, not a brightness guess). */
+export const onColor = (hex: string) => inkOn(hex, '#121212')
 
 /** CSS variables from the shop's own colours, or the view's default look. */
 export function vars(c: Colors | undefined, def: Required<Pick<Colors, 'background' | 'surface' | 'text' | 'muted' | 'accent' | 'border'>>) {
@@ -94,7 +97,8 @@ export function waNumber(content: ServiceContent): string | null {
     const v = raw.trim()
     const m = /wa\.me\/(\d{8,})/.exec(v)
     if (m) return m[1]
-    if (/^(\+|00)/.test(v)) { const d = v.replace(/\D/g, '').replace(/^00/, ''); if (d.length >= 8) return d }
+    // The shop's phone only when it is a mobile: a 9200 line or a landline cannot take WhatsApp.
+    if (/^(\+|00)/.test(v) && (raw === content.links?.whatsapp || mobileOf(v))) { const d = v.replace(/\D/g, '').replace(/^00/, ''); if (d.length >= 8) return d }
   }
   return null
 }

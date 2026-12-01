@@ -2,17 +2,20 @@ import { AiClient, aiKey } from '@/lib/ai-client'
 import sharp from 'sharp'
 import { AI_MODEL } from '@/lib/ai'
 import { logAiUsage } from '@/lib/ai-usage'
+import { BUILD_RULES } from '@/lib/build-rules'
 import { serviceClient } from '@/lib/handover'
-import { analyzeOne, mergeResults, parseJsonSafe, type Category } from '@/lib/menu-ocr'
+import { mergeResults, parseJsonSafe, type Category } from '@/lib/menu-ocr'
 import type { RestaurantColors, RestaurantContent } from '@/utils/restaurant/types'
 import type { ServiceContent } from '@/utils/services/types'
 import { KIND, type NicheKind } from '@/utils/services/kinds'
-import { placeOf, googlePhotos, googleMenuPhotos, instagramOf, facebookOf, type Place, type Social } from './sources'
-import { findMenu } from './find-menu'
+import { placeOf, googlePhotos, googleOwnerRaw, instagramOf, facebookOf, type Place, type Social, type RawPhoto } from './sources'
+import { readMenu } from './find-menu'
 import { withTimeout } from '@/lib/menu-ocr'
 import { findSocial, type Who, type Found } from './find-social'
 import { cleanPhotos, contactSheet, applyVerdicts, choose, judgePrompt, type Judged, type Picks, type Niche } from './photos'
-import { measure, snap, paletteOf } from './palette'
+import { rolesFromJudged, calmPalette, type BrandRoles, type CalmPalette } from '@/lib/build/brand-colors'
+import { calmFor } from '@/utils/colour'
+import { RESTAURANT_PRESETS } from '@/utils/restaurant/presets'
 
 /**
  * The restaurant build system (the eight steps Anas approved, 2026-11-07):
@@ -38,7 +41,10 @@ export type Prepared = {
   picks: Picks
   judged: Judged[]
   urls: Map<string, string>          // photo id → our public URL
+  /** The calm palette in the restaurant template's keys. */
   colors: RestaurantColors
+  /** The calm palette itself, for the templates that name their colours differently (calmFor). */
+  calm: CalmPalette
   mood: 'dark' | 'light'
   menu: Category[]                   // read from a menu photo; [] when none
   file: BuildFile
@@ -49,13 +55,24 @@ export type Prepared = {
 export type BuildFile = {
   v: 1
   at: string
-  sources: { google: { photos: number; reviews: number }; instagram?: string; facebook?: string; found_by_search?: string }
+  sources: { google: { photos: number; reviews: number; owner?: number }; instagram?: string; facebook?: string; found_by_search?: string }
   photos: { id: string; src: string; kind: string; quality: number; appetite: number; dish?: string; alt?: string; used?: string; rejected?: string; author?: string }[]
-  colors: { identity: string[]; mood: 'dark' | 'light'; from: number[] }
-  menu: { from: 'menu-tab' | 'photo' | 'reviews'; items: number; pages?: number }
+  /** identity: the shop's own colours (primary first); roles: where each was read (menu, social, logo, place). */
+  colors: { identity: string[]; mood: 'dark' | 'light'; from: number[]; roles?: BrandRoles['from'] }
+  /** 'menu-tab': files from before 29 Nov 2026, when the Maps «Menu» tab (visitors' photos too) was read. */
+  menu: { from: 'google-owner' | 'instagram-highlight' | 'menu-tab' | 'photo' | 'reviews'; items: number; pages?: number }
   missing: string[]
   visitor: { round: number; score: number; notes: string[] }[]
   published: boolean
+}
+
+/** A menu page of his Instagram highlight, fetched back for its colours (its address expires within hours). */
+async function fetchBuf(url: string): Promise<Buffer | null> {
+  try {
+    const r = await withTimeout(fetch(url, { cache: 'no-store' }), 12_000, 'menu_page')
+    if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/')) return null
+    return Buffer.from(await r.arrayBuffer())
+  } catch { return null }
 }
 
 const aiClient = () => {
@@ -65,17 +82,10 @@ const aiClient = () => {
 }
 
 /**
- * Menu-tab pages read for a lead build. The wizard reads up to 40 because the
- * owner is paying attention to his own menu; a lead build runs for hundreds of
- * leads, so it reads the newest 12 (one read each, about $0.03).
- */
-const LEAD_MENU_PAGES = 12
-
-/**
- * The tab holds every menu the place ever had, often in two languages: merging
- * them all mixed English and Arabic and 2023 prices with 2025 ones («لبش»).
- * Keep the Arabic pages when there are any (the site is Arabic), then only the
- * pages put up within 60 days of the newest one: one menu, at today's prices.
+ * A place's menu photos span years, often in two languages: merging them all
+ * mixed English and Arabic and 2023 prices with 2025 ones («لبش»). Keep the
+ * Arabic pages when there are any (the site is Arabic), then only the pages
+ * put up within 60 days of the newest one: one menu, at today's prices.
  */
 function newestMenu<T extends { date?: string; categories: Category[] }>(pages: T[]): T[] {
   const arabic = (p: T) => /[\u0600-\u06FF]/.test(p.categories.map((c) => c.name + c.items.map((i) => i.name).join('')).join(''))
@@ -89,7 +99,8 @@ function newestMenu<T extends { date?: string; categories: Category[] }>(pages: 
 async function vision(prompt: string, images: Buffer[], op: string, maxTokens = 3000): Promise<any> {
   const res = await aiClient().chat.completions.create({
     model: AI_MODEL, temperature: 0.2, max_tokens: maxTokens, response_format: { type: 'json_object' },
-    messages: [{ role: 'user', content: [
+    // The build rules as the system prompt: every look (the photo judge, the visitor) follows them, from one cached copy.
+    messages: [{ role: 'system', content: BUILD_RULES }, { role: 'user', content: [
       { type: 'text', text: prompt },
       ...images.map((b) => ({ type: 'image_url' as const, image_url: { url: `data:image/jpeg;base64,${b.toString('base64')}`, detail: 'high' as const } })),
     ] }],
@@ -114,13 +125,12 @@ export async function prepare(placeId: string, socialLink: string | null, who?: 
   // 1b — no saved account for a network: search for the place's own (find-social.ts).
   // The search takes the longest (~1 min): Google's details and photos load meanwhile.
   const placeP = placeOf(placeId)
-  // 1c — the «Menu» tab on Google Maps (Apify), fetched alongside: the Places
-  // API stops at 10 photos and has no menu tab, so without it most lead
-  // builds fell back to a menu guessed from reviews, with no prices
-  // («لبش», 2026-11-25). Never blocks the build: [] on any failure.
-  const menuTabP = niche === 'restaurant'
-    ? googleMenuPhotos(placeId, LEAD_MENU_PAGES).catch(() => [] as { url: string; date?: string }[])
-    : Promise.resolve([] as { url: string; date?: string }[])
+  // 1c — the photos the OWNER put on his Google Maps page (Apify, ~$0.03):
+  // his menu pages and usually his best photos, which the Places API's 10
+  // do not single out. Restaurants only for now. Never blocks the build.
+  const ownerP = niche === 'restaurant'
+    ? googleOwnerRaw(placeId, 16).catch(() => ({ raw: [] as RawPhoto[], dates: new Map<string, string | undefined>() }))
+    : Promise.resolve({ raw: [] as RawPhoto[], dates: new Map<string, string | undefined>() })
   const [place, gPhotos, found] = await Promise.all([
     placeP,
     placeP.then(googlePhotos),
@@ -134,48 +144,53 @@ export async function prepare(placeId: string, socialLink: string | null, who?: 
   ])
   const social: Social = { instagram: (ig as any).data, facebook: (fb as any).data }
 
-  // 2 — clean. 3 — look.
-  const pics = await cleanPhotos([...gPhotos, ...(ig.photos || []), ...(fb.photos || [])])
+  // 2 — clean. 3 — look: the owner's own photos first, so a copy of one among
+  // the others keeps the owner's mark.
+  const owner = await ownerP
+  const pics = await cleanPhotos([...owner.raw, ...gPhotos, ...(ig.photos || []), ...(fb.photos || [])], 30)
   let ai: any = {}
   if (pics.length) {
-    ai = await vision(judgePrompt(niche), [await contactSheet(pics)], `lead-build-photos${niche === 'restaurant' ? '' : '-' + niche}`).catch(() => ({}))
+    ai = await vision(judgePrompt(niche), [await contactSheet(pics)], `lead-build-photos${niche === 'restaurant' ? '' : '-' + niche}`, 4000).catch(() => ({}))
   }
   const judged = applyVerdicts(pics, ai)
-  const picks = choose(judged, Number(ai?.hero) || 0)
+  const picks = choose(judged, Number(ai?.hero) || 0, Number(ai?.story) || 0, Array.isArray(ai?.gallery) ? ai.gallery.map(Number) : [])
 
-  // 4a — the menu. First the Maps «Menu» tab, read the way the wizard reads
-  // it (find-menu.ts), newest page first. No owner is here to confirm a page,
-  // so only pages read in full (every name and price clear) are used.
+  // 4a — the menu, read the way the wizard reads it (find-menu.ts), in Anas's
+  // order: the owner's own menu pages on Google, a menu photo among the rest,
+  // then (restaurants) the highlight he named for his menu on Instagram. At
+  // most 6 pages. No owner is here to confirm a page, so only pages read in
+  // full (every name and price clear) are used.
   let menu: Category[] = []
   let menuFrom: BuildFile['menu']['from'] = 'reviews'
   let menuPages = 0
-  const menuTab = await menuTabP
-  if (menuTab.length) {
-    const found = await withTimeout(findMenu(aiClient(), { photos: [], menuTab, userId: null }), 100_000, 'lead_menu_tab').catch(() => null)
-    const clear = newestMenu((found?.pages || []).filter((p) => p.clear))
-    if (clear.length) {
-      menu = mergeResults(clear.map((p) => p.categories))
-      menuFrom = 'menu-tab'
-      menuPages = clear.length
-    }
-  }
-  // Else the place's own menu photo among the photos we already have.
-  if (!menu.length && picks.menus.length) {
-    const client = aiClient()
-    const reads = await Promise.all(picks.menus.slice(0, 3).map((m) =>
-      analyzeOne(client, `data:image/jpeg;base64,${m.jpeg.toString('base64')}`, undefined, null)))
-    menu = mergeResults(reads.map((r) => r.categories))
-    if (menu.length) menuFrom = 'photo'
+  const read = await withTimeout(readMenu(aiClient(), judged, {
+    dates: owner.dates, instagram: niche === 'restaurant' && igLink ? igLink : undefined, userId: null,
+  }), 100_000, 'lead_menu').catch(() => null)
+  const clear = newestMenu((read?.pages || []).filter((p) => p.clear))
+  if (clear.length) {
+    menu = mergeResults(clear.map((p) => p.categories))
+    menuFrom = read!.source === 'google-owner' ? 'google-owner' : read!.source === 'instagram-highlight' ? 'instagram-highlight' : 'photo'
+    menuPages = clear.length
   }
 
-  // 4b — colours: the AI names them, the pixels decide them.
+  // 4b — colours, in Anas's order (2026-11-30): the menu pages, then the
+  // designed posts and profile picture, then the logo or sign, then the room;
+  // never the food (lib/build/brand-colors). The AI's names are only a hint:
+  // the pixels decide. Every site is built in the calm system («ج · هادئ لكل
+  // المواقع»): a white page, the shop's colour on the buttons, its second
+  // colour on the prices and small titles. No colour of its own: the calm
+  // page in the template's first look.
   const from: number[] = (Array.isArray(ai?.identity_from) ? ai.identity_from : []).map(Number).filter(Boolean)
-  const sources = [...picks.logos, ...judged.filter((j) => from.includes(j.v.n))].filter((j, i, all) => all.indexOf(j) === i).slice(0, 4)
-  const measured = (await Promise.all(sources.map((s) => measure(s.jpeg).catch(() => [])))).flat()
-  const identity = snap((Array.isArray(ai?.identity) ? ai.identity : []).slice(0, 3), measured)
-  // A photo studio's own colours are always read in the day mood (Anas, 2026-11-13).
-  const mood: 'dark' | 'light' = niche === 'photo' || ai?.mood === 'light' ? 'light' : 'dark'
-  const colors = paletteOf(identity, mood)
+  const hint: string[] = (Array.isArray(ai?.identity) ? ai.identity : []).filter((x: unknown) => typeof x === 'string').slice(0, 3)
+  const pageBufs = read?.source === 'instagram-highlight'
+    ? (await Promise.all((read.pages || []).slice(0, 4).map((p) => fetchBuf(p.url)))).filter((b): b is Buffer => !!b)
+    : []
+  const brand = await withTimeout(rolesFromJudged(judged, { menu: pageBufs }, hint), 20_000, 'brand_colours').catch(() => null)
+  const fallback = niche === 'restaurant' || niche === 'services' ? RESTAURANT_PRESETS[0].colors.accent : KIND[niche].looks[0].colors.accent
+  const calm = calmPalette(brand || { primary: fallback })
+  const colors = calmFor('restaurant', calm) as RestaurantColors
+  const identity = brand ? [brand.primary, ...(brand.secondary ? [brand.secondary] : [])] : []
+  const mood = 'light' as const
 
   // Our copies of the photos the site uses (never a Google URL on a site).
   const used = new Map<string, string>()
@@ -196,18 +211,18 @@ export async function prepare(placeId: string, socialLink: string | null, who?: 
   if (niche === 'restaurant' && picks.dishes.length < 2) missing.push('صور أطباق واضحة قليلة')
   if (!menu.length) missing.push(niche === 'restaurant' ? 'لم نجد صورة قائمة مقروءة: القائمة من التقييمات بلا أسعار' : 'لم نجد لوحة أسعار مقروءة: الأسعار يضيفها صاحب المكان')
   if (!social.instagram && !social.facebook) missing.push('لا حساب تواصل مقروء')
-  if (!identity.length) missing.push('لم نتعرّف على ألوان المكان: ألوان افتراضية')
+  if (!identity.length) missing.push('لم نتعرّف على ألوان المكان: ألوان القالب، بالشكل الهادئ')
 
   const roleOf = (id: string) => [picks.hero?.id === id && 'hero', picks.story?.id === id && 'story', picks.dishes.some((d) => d.id === id) && 'dish', picks.gallery.some((d) => d.id === id) && 'gallery', picks.wall.some((d) => d.id === id) && 'wall'].filter(Boolean).join('+') || undefined
   const file: BuildFile = {
     v: 1, at: new Date().toISOString(),
-    sources: { google: { photos: gPhotos.length, reviews: place.reviews.length }, instagram: social.instagram?.handle, facebook: social.facebook?.url, found_by_search: found.why },
+    sources: { google: { photos: gPhotos.length, reviews: place.reviews.length, ...(owner.raw.length ? { owner: owner.raw.length } : {}) }, instagram: social.instagram?.handle, facebook: social.facebook?.url, found_by_search: found.why },
     photos: judged.map((j) => ({ id: j.id, src: j.src, kind: j.v.kind, quality: j.v.quality, appetite: j.v.appetite, dish: j.v.dish || undefined, alt: j.v.alt || undefined, used: roleOf(j.id), rejected: j.why, author: j.author })),
-    colors: { identity: identity.map((c) => '#' + c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')), mood, from },
+    colors: { identity, mood, from, ...(brand ? { roles: brand.from } : {}) },
     menu: { from: menuFrom, items: menu.reduce((n, c) => n + c.items.length, 0), ...(menuPages ? { pages: menuPages } : {}) },
     missing, visitor: [], published: false,
   }
-  return { place, social, picks, judged, urls, colors, mood, menu, file, found }
+  return { place, social, picks, judged, urls, colors, calm, mood, menu, file, found }
 }
 
 /** The extra facts block for the copy prompt: what the place says about itself. */

@@ -1,6 +1,7 @@
 // Shared by app/api/generate-services/route.ts (the wizard) and the admin lead builder.
 // Moved out of the route unchanged so both run the same prompt and merge.
 import { AiClient, aiKey } from '@/lib/ai-client'
+import { withBuildRules } from '@/lib/build-rules'
 import { ARABIC_OUTPUT_DIRECTIVE } from '@/lib/ai-locale'
 import { AI_MODEL, AI_MAX_TOKENS } from '@/lib/ai'
 import { aiFailed, aiUnavailable } from '@/lib/ai-failure'
@@ -318,7 +319,9 @@ export function mergeIntoContent(input: ServiceInput, ai: any): ServiceContent {
       city: input.brand.city,
       region: input.brand.region,
       tagline: String(ai?.hero?.subheadline || neutralSubheadline),
-      owner_name: input.brand.owner_name
+      owner_name: input.brand.owner_name,
+      // The name on the sign in Latin letters, beside the Arabic one in the header.
+      ...(input.brand.latin ? { latin: input.brand.latin } : {})
     },
     hero: {
       eyebrow: unlessRatingClaim(String(ai?.hero?.eyebrow || neutralEyebrow), neutralEyebrow, owner),
@@ -444,7 +447,8 @@ export function buildFallbackContent(input: ServiceInput): ServiceContent {
   return mergeIntoContent(input, {})
 }
 
-export const SYSTEM_PROMPT = 'You are a senior website copywriter for premium local service companies. You write clean, conversion-focused, design-aware copy and always return strict JSON only.\n\n' + ARABIC_OUTPUT_DIRECTIVE
+// The build rules first (lib/build-rules.ts): every build step follows them, from one cached copy.
+export const SYSTEM_PROMPT = withBuildRules('You are a senior website copywriter for premium local service companies. You write clean, conversion-focused, design-aware copy and always return strict JSON only.\n\n' + ARABIC_OUTPUT_DIRECTIVE)
 export const TEMPERATURE = 0.7
 
 /** The route's AI step, for server callers that already hold a valid input. */

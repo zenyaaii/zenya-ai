@@ -8,11 +8,14 @@ export type RestaurantPreset = {
   colors: RestaurantColors
   heading_font: string
   body_font: string
+  /** What the wizard shows the owner: Arabic words (the home page keeps the English name and vibe). */
+  ar: { name: string; vibe: string; description: string }
 }
 
 export const RESTAURANT_PRESETS: RestaurantPreset[] = [
   {
     id: 'onyx',
+    ar: { name: 'ليل وذهب', vibe: 'فخامة هادئة', description: 'أسود وذهبي وعاجي، لمطعم راقٍ.' },
     name: 'Onyx',
     description: 'Michelin-tier fine dining. Black, brushed gold, ivory.',
     vibe: 'cinematic luxury',
@@ -30,6 +33,7 @@ export const RESTAURANT_PRESETS: RestaurantPreset[] = [
   },
   {
     id: 'trattoria',
+    ar: { name: 'فخّار', vibe: 'دفء البيت', description: 'كريمي وطيني وفحمي، لمطعم الحي الدافئ.' },
     name: 'Trattoria',
     description: 'Warm neighborhood Italian. Cream, terracotta, charcoal.',
     vibe: 'rustic warm',
@@ -47,6 +51,7 @@ export const RESTAURANT_PRESETS: RestaurantPreset[] = [
   },
   {
     id: 'coastal',
+    ar: { name: 'ساحل', vibe: 'انتعاش البحر', description: 'فيروزي ورملي وأبيض، للمأكولات البحرية والأماكن المشمسة.' },
     name: 'Coastal',
     description: 'Seafood, oysters, sun-drenched. Teal, sand, white.',
     vibe: 'breezy refined',
@@ -64,6 +69,7 @@ export const RESTAURANT_PRESETS: RestaurantPreset[] = [
   },
   {
     id: 'forest',
+    ar: { name: 'زيتون', vibe: 'طبيعي وراقٍ', description: 'زيتوني وشوفاني وبني، للأكل الطازج والموسمي.' },
     name: 'Forest',
     description: 'Farm-to-table, foraged, seasonal. Moss, oat, espresso.',
     vibe: 'earthy elevated',

@@ -23,7 +23,10 @@ import { ratingOf } from '@/lib/rating'
 import { useRouter } from "next/navigation"
 import { createClient } from "@/utils/supabase/client"
 import { RESTAURANT_PRESETS } from "@/utils/restaurant/presets"
+import { placeExample } from "@/lib/place-examples"
 import type { RestaurantColors } from "@/utils/restaurant/types"
+import { calmFor, inkOn, type CalmPalette } from "@/utils/colour"
+import { ltr } from "@/utils/links-first"
 import { hoursFromGoogle, type BarberGoogle } from "@/utils/services/barber"
 import type { RestaurantInput, RestaurantTypeId } from "@/utils/restaurant/input"
 import ImageUploadField from "@/components/ImageUploadField"
@@ -108,14 +111,40 @@ type Form = {
   checked: boolean
   /** What he says we read wrong, kept so the reader can be fixed. */
   scrape_issue: string
-  /** His own photo colours: '' = the preset's colours. */
-  own_look: "" | "night" | "day"
+  /** «ألوان مطعمك» chosen; '' = the preset's colours. */
+  own_look: "" | "own"
+  /**
+   * His own colours in the calm system («ج · هادئ لكل المواقع», Anas
+   * 2026-11-30): read from his menu first, then his designed posts and
+   * profile picture, then his logo or sign, then his room; never from his
+   * food (lib/build/brand-colors). A white page, his colour on the buttons,
+   * his second colour on the prices and small titles.
+   */
+  own_colors: RestaurantColors | null
+  /** Where his main colour was read: his menu, his posts, his logo, his room. */
+  own_from: "" | "menu" | "social" | "logo" | "place"
+  /** The sources those colours were read from: a new set is read again. */
+  own_key: string
+  /** His Instagram profile picture, copied to our storage: read for his colours, never shown. */
+  ig_logo: string
   /** Instagram captions: a priced list there can be the menu. */
   ig_captions: string[]
   /** The sources the menu was already looked for in («قلب المنيو» runs once per set). */
   menu_flip: string
-  /** Google's id for the place: its «Menu» tab on Maps holds every page of the menu. */
+  /** Google's id for the place: the photos its owner put on Maps are looked through for the menu. */
   place_id: string
+  /** The country Google placed it in (ISO code), for the examples in empty fields. */
+  country: string
+  /**
+   * The English half of a two-language Google name («دار الشيباني للمطاعم |
+   * Dar Al-Shaibani Restaurants»). Kept, not shown: the restaurant template
+   * has no place for a second name yet (the template sample decides one).
+   */
+  brand_latin: string
+  /** The photos he put on Google himself, copied to our storage when the menu search picked them for his site. */
+  owner_photos: string[]
+  /** He chose or uploaded a photo himself: the photographer's picks no longer replace his. */
+  photos_touched: boolean
 }
 
 function newId() {
@@ -181,7 +210,7 @@ function buildSampleForm(): Form {
     ],
     reviews_url: "",
     style_preset: "onyx",
-    instagram: "", ig_photos: [], google_photos: [], checked: false, scrape_issue: "", own_look: "", ig_captions: [], menu_flip: "", place_id: "",
+    instagram: "", ig_photos: [], google_photos: [], checked: false, scrape_issue: "", own_look: "", own_colors: null, own_from: "", own_key: "", ig_logo: "", ig_captions: [], menu_flip: "", place_id: "", country: "", brand_latin: "", owner_photos: [], photos_touched: false,
   }
 }
 
@@ -197,7 +226,7 @@ const initialForm = (): Form => ({
   press_outlets: "",
   review_rating: "", review_count: "", reviews: [], reviews_url: "",
   style_preset: "onyx",
-  instagram: "", ig_photos: [], google_photos: [], checked: false, scrape_issue: "", own_look: "", ig_captions: [], menu_flip: "", place_id: "",
+  instagram: "", ig_photos: [], google_photos: [], checked: false, scrape_issue: "", own_look: "", own_colors: null, own_from: "", own_key: "", ig_logo: "", ig_captions: [], menu_flip: "", place_id: "", country: "", brand_latin: "", owner_photos: [], photos_touched: false,
 })
 
 /** "17:30" → "5:30 م", the way the restaurant's hours are written. */
@@ -219,7 +248,10 @@ function restaurantHours(periods: NonNullable<BarberGoogle["periods"]>): Hour[] 
   })
 }
 
-type GoogleFound = BarberGoogle & { place_id?: string; name?: string; photos?: string[]; contact?: { phone?: string; address?: string; city?: string; area?: string } }
+/** The style presets with their Arabic names and words (the home page keeps the English ones). */
+const PRESETS_AR = RESTAURANT_PRESETS.map((p) => ({ ...p, name: p.ar.name, vibe: p.ar.vibe, description: p.ar.description }))
+
+type GoogleFound = BarberGoogle & { place_id?: string; name?: string; latin?: string; photos?: string[]; owner_photos?: string[]; contact?: { phone?: string; address?: string; city?: string; area?: string; country?: string } }
 
 /** «مثال» lines per kind of place: one tap takes it, then the owner edits it. */
 const EXAMPLES: Record<"restaurant" | "cafe" | "sweets", { story: string; chef: string; note: string; press: string }> = {
@@ -269,7 +301,11 @@ function loadDraft(userId: string): Form | null {
     if (!raw) return null
     const parsed = JSON.parse(raw)
     // Over the defaults: a draft saved before a field existed still loads.
-    if (parsed && Array.isArray(parsed.categories) && Array.isArray(parsed.hours)) return { ...initialForm(), ...parsed } as Form
+    if (parsed && Array.isArray(parsed.categories) && Array.isArray(parsed.hours)) {
+      // A draft from before the calm colours chose «ليلي» or «نهاري» of his photo colours: his colours now.
+      if (parsed.own_look === "night" || parsed.own_look === "day") parsed.own_look = "own"
+      return { ...initialForm(), ...parsed } as Form
+    }
   } catch {}
   return null
 }
@@ -281,6 +317,9 @@ function clearDraft(userId: string) {
 }
 
 const EMAIL_RE = /^\S+@\S+\.\S+$/
+
+/** Where his colours were read, in the words the colour step uses. */
+const OWN_FROM_AR: Record<string, string> = { menu: "من قائمتك", social: "من منشوراتك", logo: "من شعارك", place: "من صور مكانك" }
 
 export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?: boolean; kind?: string; onBack?: () => void }) {
   const router = useRouter()
@@ -309,7 +348,6 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
   const [igState, setIgState] = useState<"idle" | "busy" | "ok" | "fail">("idle")
   const [igMsg, setIgMsg] = useState("")
   type Pal = RestaurantColors
-  const [own, setOwn] = useState<{ day: Pal; night: Pal } | null>(null)
   const lookTouched = useRef(false)
 
   // ── Auth + draft restore (not on the public demo) ─────────────────────
@@ -418,8 +456,12 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
       const next = [...prev[key]]
       if (url) next[idx] = url
       else next.splice(idx, 1)
-      return { ...prev, [key]: next.filter(Boolean) }
+      return { ...prev, [key]: next.filter(Boolean), photos_touched: true }
     })
+  }
+  /** A photo field he set himself. */
+  function setPhoto(key: "hero_image_url" | "accent_image_url" | "chef_photo_url", url: string) {
+    setForm((prev) => ({ ...prev, [key]: url, photos_touched: true }))
   }
 
   // ── Links first: read Google and Instagram, fill the questions ─────────
@@ -428,6 +470,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
   const mine = kind === "cafe" ? "مقهاك" : kind === "sweets" ? "محلك" : "مطعمك"
   const notThis = kind === "cafe" ? "ليس مقهى؟" : kind === "sweets" ? "ليس محل حلويات؟" : "ليس مطعمًا؟"
   const ex = EXAMPLES[kind === "cafe" || kind === "sweets" ? kind : "restaurant"]
+  // Examples in the empty fields from his own country: Riyadh for a place in Riyadh, not Beirut.
+  const pex = placeExample(form.country, form.phone)
 
   async function fetchGoogle() {
     if (!form.map_link.trim()) return
@@ -456,7 +500,10 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
         const fromGoogle: ReviewDraft[] = (found.reviews || []).map((r) => ({ id: newId(), name: r.name, text: r.text, rating: String(r.rating || 5), origin: "google", when: r.when }))
         return {
           ...p,
+          // The Arabic name is the site's name; the English half of a two-language name is kept beside it.
           brand_name: p.brand_name || found.name || "",
+          brand_latin: p.brand_latin || found.latin || "",
+          country: found.contact?.country || p.country,
           phone: p.phone || found.contact?.phone || "",
           address: p.address || found.contact?.address || "",
           city: p.city || found.contact?.city || "",
@@ -495,6 +542,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
         ...p,
         ig_photos: Array.isArray(j.photos) ? j.photos : [],
         ig_captions: Array.isArray(j.captions) ? j.captions.filter((c: unknown) => typeof c === "string").slice(0, 12) : [],
+        ig_logo: typeof j.logo === "string" ? j.logo : "",
       }))
     } catch { setIgState("fail"); setIgMsg("تعذّر قراءة الحساب الآن. تابع بدونه.") }
   }
@@ -511,6 +559,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     picked: string[]
     items: number
     from?: "photos" | "captions" | "sample"
+    /** Where the pages were: the photos he put on Google, or his Instagram highlight. */
+    where?: "google" | "highlight"
     pending: ExtractedCategory[] | null
   }
   const NO_FLIP: Flip = { state: "idle", pages: [], captions: [], dishes: [], picked: [], items: 0, pending: null }
@@ -538,18 +588,21 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
         const cats = Array.isArray(a?.categories) ? a.categories : []
         j = { pages: cats.length ? [{ url: "/demo/menu-sample.jpg", clear: true, categories: cats }] : [], captions: [], dishes: [], photos: [] }
       } else {
-        // Every page in the place's Google «Menu» tab, then read them all.
-        let menuTab: { url: string; date?: string }[] = []
+        // Where his menu is looked for, in Anas's order (lib/restaurant-build/find-menu.ts):
+        // the photos he put on Google himself, then the highlight he named for it
+        // on Instagram. Neither has it: we ask him for photos of it.
+        let owner: { url: string; date?: string }[] = []
         const pid = formRef.current.place_id
         if (pid) {
           const t = await fetch("/api/menu/photos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ place_id: pid }) })
             .then((x) => (x.ok ? x.json() : null)).catch(() => null)
-          menuTab = Array.isArray(t?.photos) ? t.photos.filter((x: any) => x && typeof x.url === "string") : []
-          setFlipCount(menuTab.length)
+          owner = Array.isArray(t?.owner) ? t.owner.filter((x: any) => x && typeof x.url === "string") : []
+          setFlipCount(owner.length)
         }
+        const ig = igState === "ok" ? formRef.current.instagram.trim() : ""
         const r = await fetch("/api/menu/find", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ photos, menu_tab: menuTab, captions: formRef.current.ig_captions, cuisine: formRef.current.cuisine || undefined }),
+          body: JSON.stringify({ photos, owner, instagram: ig || undefined, captions: formRef.current.ig_captions, cuisine: formRef.current.cuisine || undefined, logo: formRef.current.ig_logo || undefined }),
         })
         if (!r.ok) { setFlip({ ...NO_FLIP, state: "fail" }); return }
         j = await r.json().catch(() => null)
@@ -559,12 +612,36 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
       // 3D render, a poster) or that are the menu itself leave the photos we
       // picked for the site on our own; the owner can still add them back.
       const bad = new Set<string>((Array.isArray(j.photos) ? j.photos : []).filter((x: any) => x && (!x.ok || x.kind === "menu")).map((x: any) => String(x.url)))
+      const good = (u: unknown) => (typeof u === "string" && u && !bad.has(u) ? u : "")
+      const added: string[] = Array.isArray(j.added) ? j.added.filter((u: unknown) => typeof u === "string") : []
+      // His colours, from what the search just looked at: his menu, his posts, his logo, his room (never his food).
+      const calm: CalmPalette | null = j.brand?.calm && typeof j.brand.calm.accent === "string" ? j.brand.calm : null
+      const from = j.brand?.roles?.from?.primary
       setForm((p) => {
         let gallery = p.gallery_image_urls.filter((u) => !bad.has(u))
         let hero = p.hero_image_url
-        if (hero && bad.has(hero)) hero = typeof j.hero === "string" && !bad.has(j.hero) ? j.hero : gallery[0] || ""
-        gallery = gallery.filter((u) => u !== hero)
-        return { ...p, menu_flip: key, gallery_image_urls: gallery, hero_image_url: hero }
+        let story = p.accent_image_url
+        // He has not chosen his photos yet: the photographer's picks (photos.ts
+        // choose): the strongest photo up top, the place itself beside the
+        // story, a varied gallery. What he chose himself is never replaced.
+        if (!p.photos_touched) {
+          const picked = (Array.isArray(j.gallery) ? j.gallery : []).map(good).filter(Boolean) as string[]
+          if (picked.length >= 3) gallery = picked
+          // No photo good enough for the top: his own best one still beats a stock picture.
+          hero = good(j.hero) || (hero && !bad.has(hero) ? hero : "") || gallery[0] || ""
+          story = story || good(j.story)
+        }
+        if (hero && bad.has(hero)) hero = good(j.hero) || gallery[0] || ""
+        if (story === hero) story = p.accent_image_url === hero ? story : ""
+        gallery = gallery.filter((u) => u !== hero && u !== story).slice(0, 8)
+        return {
+          ...p, menu_flip: key, gallery_image_urls: gallery, hero_image_url: hero, accent_image_url: story,
+          owner_photos: Array.from(new Set([...p.owner_photos, ...added])),
+          own_colors: calm ? (calmFor("restaurant", calm) as Pal) : null,
+          own_from: calm && ["menu", "social", "logo", "place"].includes(from) ? from : "",
+          own_key: "m:" + key,
+          own_look: calm && !lookTouched.current ? "own" : p.own_look,
+        }
       })
       const pages: Page[] = (Array.isArray(j.pages) ? j.pages : []).filter((x: any) => x && typeof x.url === "string" && Array.isArray(x.categories))
       const captions: ExtractedCategory[] = Array.isArray(j.captions) ? j.captions : []
@@ -575,6 +652,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
         // The clear pages start ticked; an unclear one only when he ticks it.
         picked: pages.filter((x) => x.clear).map((x) => x.url),
         from: demo ? "sample" : pages.length ? "photos" : "captions",
+        where: j.source === "google-owner" ? "google" : j.source === "instagram-highlight" ? "highlight" : undefined,
       })
     } catch {
       setFlip({ ...NO_FLIP, state: "fail" })
@@ -638,39 +716,45 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     story: form.story_brief.trim().length >= 10,
   }
 
-  // Every photo we found, Google first; the owner picks which ones show.
+  // Every photo his links gave us, Google first: what the menu search looks through.
   const foundPhotos = useMemo(() => {
     const all = [...form.google_photos, ...form.ig_photos]
     return all.filter((u, i) => all.indexOf(u) === i)
   }, [form.google_photos, form.ig_photos])
+  // What the photo step offers him: those, and the photos he put on Google himself that the search kept for his site.
+  const pickPhotos = useMemo(() => {
+    const all = [...form.owner_photos, ...foundPhotos]
+    return all.filter((u, i) => all.indexOf(u) === i)
+  }, [form.owner_photos, foundPhotos])
 
-  // His own colours, measured from the photos he kept (hero first). The pixels
-  // decide; no AI is called. Same endpoint as the other niches.
-  const measureKey = [form.hero_image_url, ...form.gallery_image_urls].filter(Boolean).slice(0, 4).join("|")
+  // His own colours when the menu search gave none (the public demo, a search
+  // that failed): his posts and profile picture, read on their own. Never the
+  // photos kept for the site: those are his food. The pixels decide; no AI.
+  const ownSources = [form.ig_logo, ...form.ig_photos.slice(0, 8)].filter(Boolean).join("|")
   useEffect(() => {
-    if (!measureKey) return
+    if (form.own_colors || !ownSources || step < 2 || flip.state === "busy" || reading) return
+    const k = "s:" + ownSources
+    if (form.own_key === k) return
     const ctl = new AbortController()
     const t = setTimeout(() => {
-      fetch("/api/niche/colors", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ photos: measureKey.split("|") }), signal: ctl.signal })
+      fetch("/api/niche/colors", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ social: form.ig_photos.slice(0, 8), logo: form.ig_logo || undefined }), signal: ctl.signal })
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => {
-          if (!j?.day || !j?.night) return
-          const pick = (x: any): Pal => ({ primary: x.primary, accent: x.accent, background: x.background, surface: x.surface, text: x.text, muted: x.muted, border: x.border })
-          setOwn({ day: pick(j.day), night: pick(j.night) })
-          if (!lookTouched.current) {
-            const bg = (RESTAURANT_PRESETS.find((p) => p.id === form.style_preset) || RESTAURANT_PRESETS[0]).colors.background.replace("#", "")
-            const n = parseInt(bg, 16)
-            const light = ((n >> 16) & 255) + ((n >> 8) & 255) + (n & 255) > 384
-            setForm((p) => ({ ...p, own_look: light ? "day" : "night" }))
-          }
+          const calm: CalmPalette | null = j?.calm && typeof j.calm.accent === "string" ? j.calm : null
+          const from = j?.roles?.from?.primary
+          setForm((p) => ({
+            ...p, own_key: k,
+            ...(calm ? { own_colors: calmFor("restaurant", calm) as Pal, own_from: from === "logo" ? "logo" : "social" } : {}),
+            own_look: calm && !lookTouched.current ? "own" : p.own_look,
+          }))
         })
-        .catch(() => { /* no own colours: the presets stay */ })
+        .catch(() => { /* aborted, or no colour of his own: the presets stay */ })
     }, 600)
     return () => { clearTimeout(t); ctl.abort() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [measureKey])
+  }, [ownSources, form.own_colors, form.own_key, step, flip.state, reading])
 
-  const ownColors = own && form.own_look ? own[form.own_look] : null
+  const ownColors = form.own_look === "own" ? form.own_colors : null
   const shownColors: Pal = ownColors || (RESTAURANT_PRESETS.find((p) => p.id === form.style_preset) || RESTAURANT_PRESETS[0]).colors
   const required = [
     form.brand_name.trim().length >= 2, form.cuisine.trim().length >= 2, form.city.trim().length >= 2,
@@ -700,6 +784,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     return {
       brand: {
         name: form.brand_name.trim(),
+        latin: form.brand_latin.trim() || undefined,
         cuisine: form.cuisine.trim(),
         city: form.city.trim(),
         neighborhood: form.neighborhood.trim() || undefined,
@@ -804,8 +889,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
         body: JSON.stringify({
           productName: form.brand_name,
           images: payload.visuals.gallery_image_urls || [],
-          primaryColor: (ownColors || preset.colors).primary,
-          secondaryColor: (ownColors || preset.colors).accent,
+          primaryColor: (ownColors || preset.colors).accent,
+          secondaryColor: (ownColors || preset.colors).secondary || (ownColors || preset.colors).accent,
           content: {
             business_type: "restaurant", style_preset: form.style_preset, restaurant: genJson.content, input: payload,
             ...(ownColors ? { color_overrides: ownColors } : {}),
@@ -853,7 +938,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
   const readList: { what: string; from: string; where: string }[] = []
   if (gState === "ok" && g) {
     if (g.name) readList.push({ what: "الاسم", from: "من جوجل", where: g.name })
-    if (g.contact?.phone) readList.push({ what: "الهاتف", from: "من جوجل", where: g.contact.phone })
+    if (g.contact?.phone) readList.push({ what: "الهاتف", from: "من جوجل", where: ltr(g.contact.phone) })
     if (g.contact?.address) readList.push({ what: "العنوان", from: "من جوجل", where: g.contact.address })
     if (g.periods?.length) readList.push({ what: "أوقات العمل", from: "من جوجل", where: "في خطوة «الحجز والأوقات»، عدّلها هناك" })
     if (g.reviews?.length) readList.push({ what: `${g.reviews.length.toLocaleString("ar")} تقييمات بأسماء كاتبيها`, from: "من جوجل", where: "في خطوة «التقييمات والجوائز»" })
@@ -861,16 +946,19 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
   }
   if (igState === "ok" && form.ig_photos.length) readList.push({ what: `${form.ig_photos.length.toLocaleString("ar")} صور`, from: "من إنستغرام", where: "في خطوة «الصور»، اختر منها ما تريد" })
 
+  // Where the menu pages he is asked about were found.
+  const foundIn = flip.where === "google" ? "في صورك على جوجل" : flip.where === "highlight" ? "في قصصك المثبّتة على إنستغرام" : "بين صورك"
+
   const inGallery = (u: string) => form.gallery_image_urls.includes(u)
   function togglePhoto(u: string) {
     setForm((p) => {
-      if (p.gallery_image_urls.includes(u)) return { ...p, gallery_image_urls: p.gallery_image_urls.filter((x) => x !== u), hero_image_url: p.hero_image_url === u ? "" : p.hero_image_url }
-      if (p.hero_image_url === u) return { ...p, hero_image_url: "" }
-      return { ...p, gallery_image_urls: [...p.gallery_image_urls, u].slice(0, 8) }
+      if (p.gallery_image_urls.includes(u)) return { ...p, photos_touched: true, gallery_image_urls: p.gallery_image_urls.filter((x) => x !== u), hero_image_url: p.hero_image_url === u ? "" : p.hero_image_url }
+      if (p.hero_image_url === u) return { ...p, photos_touched: true, hero_image_url: "" }
+      return { ...p, photos_touched: true, gallery_image_urls: [...p.gallery_image_urls, u].slice(0, 8) }
     })
   }
   function makeHero(u: string) {
-    setForm((p) => ({ ...p, hero_image_url: u, gallery_image_urls: p.gallery_image_urls.filter((x) => x !== u) }))
+    setForm((p) => ({ ...p, photos_touched: true, hero_image_url: u, gallery_image_urls: p.gallery_image_urls.filter((x) => x !== u) }))
   }
 
   const steps: WizardStep[] = [
@@ -933,22 +1021,25 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
               <Field label={`اسم ${place}`} required>
                 <Input value={form.brand_name} onChange={(e) => update("brand_name", e.target.value)} placeholder="دار نُور" />
               </Field>
+              <Field label="الاسم بالإنجليزية" hint="إن كان على اللافتة. يظهر صغيرًا تحت الاسم.">
+                <Input dir="ltr" value={form.brand_latin} onChange={(e) => update("brand_latin", e.target.value)} placeholder="Name on the sign" />
+              </Field>
               <Field label="المطبخ" required>
                 <Input value={form.cuisine} onChange={(e) => update("cuisine", e.target.value)} placeholder="مأكولات شامية عصرية" />
               </Field>
               <Field label="المدينة" required>
-                <Input value={form.city} onChange={(e) => update("city", e.target.value)} placeholder="بيروت" />
+                <Input value={form.city} onChange={(e) => update("city", e.target.value)} placeholder={pex.city} />
               </Field>
               <Field label="الحي">
-                <Input value={form.neighborhood} onChange={(e) => update("neighborhood", e.target.value)} placeholder="الجميزة" />
+                <Input value={form.neighborhood} onChange={(e) => update("neighborhood", e.target.value)} placeholder={pex.area} />
               </Field>
               <Field label="العنوان الكامل" required wide>
-                <Input value={form.address} onChange={(e) => update("address", e.target.value)} placeholder="شارع غورو، الجميزة، بيروت" />
+                <Input value={form.address} onChange={(e) => update("address", e.target.value)} placeholder={`${pex.address}، ${pex.city}`} />
               </Field>
               <Field label="الهاتف" required>
-                <Input dir="ltr" inputMode="tel" value={form.phone} onChange={(e) => update("phone", e.target.value)} placeholder="+961 1 555 0140" />
+                <Input dir="ltr" inputMode="tel" value={form.phone} onChange={(e) => update("phone", e.target.value)} placeholder={pex.phone} />
               </Field>
-              <Field label="البريد الإلكتروني" required hint="تصلك عليه رسائل الحجز.">
+              <Field label="البريد الإلكتروني" required hint="تصلك عليه رسائل الحجز، ويظهر في موقعك ليراسلك الزوار.">
                 <Input type="email" dir="ltr" value={form.email} onChange={(e) => update("email", e.target.value)} placeholder="reservations@restaurant.com" />
               </Field>
             </Grid>
@@ -983,8 +1074,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
             <div className="rw-flip" role="status" aria-live="polite">
               <span className="rw-flip-book" aria-hidden><i /><i /><i /></span>
               <div>
-                <b>جاري قلب المنيو…</b>
-                <small>{tidying ? "نجمع الصفحات في قائمة واحدة ونحذف المكرر…" : reading ? "نقرأ روابطك أولًا…" : flipCount ? `وجدنا صفحات القائمة في جوجل (العدد: ${flipCount.toLocaleString("ar")}). نقرؤها كلها، وقد يأخذ هذا دقيقة…` : FLIP_PHASES[flipPhase]}</small>
+                <b>نبحث عن قائمتك…</b>
+                <small>{tidying ? "نجمع الصفحات في قائمة واحدة ونحذف المكرر…" : reading ? "نقرأ روابطك أولًا…" : flipCount ? `وجدنا الصور التي نشرتها على جوجل (العدد: ${flipCount.toLocaleString("ar")}). نبحث بينها عن قائمتك ونقرؤها، وقد يأخذ هذا دقيقة…` : FLIP_PHASES[flipPhase]}</small>
               </div>
             </div>
           ) : flip.state === "ask" ? (
@@ -996,8 +1087,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
                   : flip.from === "captions"
                     ? `قرأنا منها أصنافًا بأسعارها (العدد: ${itemsIn(flip.captions).toLocaleString("ar")}). إن كانت قائمتك فاملأ منها، وإلا فارفع صورة قائمتك تحت.`
                     : flip.pages.some((x) => x.clear)
-                      ? "وجدناها بين صورك. أبقِ الصور التي هي قائمتك فعلًا، ثم املأ منها. صورة غير واضحة؟ بدّلها بصورة أوضح ترفعها تحت."
-                      : "وجدناها بين صورك، لكنها غير واضحة كلها، فقد نخطئ في اسم أو سعر. الأفضل أن تبدلها بصورة أوضح ترفعها تحت."}
+                      ? `وجدناها ${foundIn}. أبقِ الصور التي هي قائمتك فعلًا، ثم املأ منها. صورة غير واضحة؟ بدّلها بصورة أوضح ترفعها تحت.`
+                      : `وجدناها ${foundIn}، لكنها غير واضحة كلها، فقد نخطئ في اسم أو سعر. الأفضل أن تبدلها بصورة أوضح ترفعها تحت.`}
               </p>
               {flip.from === "photos" && flip.pages.some((x) => x.date) ? (
                 <p className="rw-ask-p">رتّبناها من الأحدث. بعض الصور قد تكون لقائمة قديمة بأسعار قديمة: أبقِ صور قائمتك الحالية فقط.</p>
@@ -1056,17 +1147,17 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
             </Notice>
           ) : flip.state === "filled" ? (
             <Notice action={<button type="button" onClick={() => setFlip((f) => ({ ...f, state: "ask" }))}>اختر صورًا أخرى</button>}>
-              <strong>قلبنا المنيو.</strong> ملأنا الأصناف تحت (العدد: {flip.items.toLocaleString("ar")}). راجعها وعدّل ما يلزم.
+              <strong>وجدنا قائمتك.</strong> ملأنا الأصناف تحت (العدد: {flip.items.toLocaleString("ar")}). راجعها وعدّل ما يلزم.
             </Notice>
           ) : flip.state === "declined" ? (
             <Notice action={flip.pages.length || flip.captions.length ? <button type="button" onClick={() => setFlip((f) => ({ ...f, state: "ask" }))}>اعرض ما وجدناه مرة أخرى</button> : undefined}>
               ارفع صور قائمتك الأوضح هنا تحت فنقرؤها، أو اكتب الأصناف بنفسك.
             </Notice>
           ) : flip.state === "none" ? (
-            <Notice>لم نجد قائمتك بين صور روابطك. صوّرها وارفعها هنا فنقرؤها، أو اكتب الأصناف بنفسك.</Notice>
+            <Notice>لم نجد قائمتك في روابطك. صوّر كل صفحة من قائمتك وارفع الصور هنا تحت، فنقرؤها ونملأ الأصناف، ثم تكمل أنت وتصحّح ما يلزم.</Notice>
           ) : flip.state === "fail" ? (
             <Notice tone="bad" action={<button type="button" onClick={() => void flipMenu(flipKey(), foundPhotos.slice(0, 22))}>أعد المحاولة</button>}>
-              تعذّر قلب المنيو الآن. أعد المحاولة، أو ارفع صورة قائمتك، أو اكتب الأصناف.
+              تعذّر البحث عن قائمتك الآن. أعد المحاولة، أو ارفع صور قائمتك، أو اكتب الأصناف.
             </Notice>
           ) : null}
           <Block>
@@ -1114,7 +1205,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
                           <div className="zb-mi-f">
                             <div className="zb-mi-row">
                               <Input value={item.name} onChange={(e) => updateItem(cat.id, item.id, { name: e.target.value })} placeholder="اسم الصنف" aria-label={"اسم الصنف " + (ii + 1)} />
-                              <Input value={item.price} onChange={(e) => updateItem(cat.id, item.id, { price: e.target.value })} placeholder="$24" aria-label={"سعر الصنف " + (ii + 1)} dir="ltr" />
+                              <Input value={item.price} onChange={(e) => updateItem(cat.id, item.id, { price: e.target.value })} placeholder={pex.price} aria-label={"سعر الصنف " + (ii + 1)} dir="ltr" />
                               <Input value={item.badge} onChange={(e) => updateItem(cat.id, item.id, { badge: e.target.value })} placeholder="شارة" aria-label={"شارة الصنف " + (ii + 1)} />
                               {cat.items.length > 1 ? (
                                 <button type="button" className="zb-icon" aria-label={"حذف الصنف " + (ii + 1)} onClick={() => removeItem(cat.id, item.id)}>
@@ -1189,7 +1280,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
             <Hours hours={form.hours} onChange={(i, patch) => updateHour(i, patch as Partial<Hour>)} openPh="5:30 م" closePh="10:00 م" />
           </Block>
           <Field label="رقم هاتف للحجز (اختياري)" wide hint="يظهر كزر «اتصل للحجز» للزوّار على الباقة المجانية.">
-            <Input dir="ltr" value={form.booking} onChange={(e) => update("booking", e.target.value)} placeholder="+961 1 555 0140" />
+            <Input dir="ltr" value={form.booking} onChange={(e) => update("booking", e.target.value)} placeholder={pex.phone} />
           </Field>
           <Field label="ملاحظة الحجز (اختياري)" wide>
             <Textarea value={form.reservation_note} onChange={(e) => update("reservation_note", e.target.value)} placeholder="شرط أو تنبيه للضيف قبل الحجز" />
@@ -1201,15 +1292,15 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     {
       id: "visuals",
       title: "الصور",
-      sub: foundPhotos.length ? "هذه صورك من جوجل وإنستغرام. اضغط الصورة لتضعها في موقعك أو تبعدها، واختر صورة الواجهة، وأضف صورًا من عندك." : "ارفع صورك. بدون صور نضع صورًا خالية من الحقوق تناسب مكانك، وتستبدلها متى شئت.",
+      sub: pickPhotos.length ? "هذه صورك من جوجل وإنستغرام. اضغط الصورة لتضعها في موقعك أو تبعدها، واختر صورة الواجهة، وأضف صورًا من عندك." : "ارفع صورك. بدون صور نضع صورًا خالية من الحقوق تناسب مكانك، وتستبدلها متى شئت.",
       optional: true,
       complete: true,
       body: (
         <Grid>
-          {foundPhotos.length ? (
+          {pickPhotos.length ? (
             <Block title="صور وجدناها" hint="المحدّدة تظهر في موقعك. «الواجهة» هي الصورة الكبيرة أعلى الصفحة.">
               <div className="rw-pick">
-                {foundPhotos.map((u) => {
+                {pickPhotos.map((u) => {
                   const hero = form.hero_image_url === u
                   const on = hero || inGallery(u)
                   return (
@@ -1235,10 +1326,10 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
                 <p className="zb-note">
                   اترك أي خانة فارغة ونملؤها بصور خالية من الحقوق تناسب {typeLabel || "نوع مكانك"}. تستطيع استبدالها لاحقًا من المحرر.
                 </p>
-                <ImageUploadField label="الصورة الرئيسية" value={form.hero_image_url} onChange={(url) => update("hero_image_url", url)} aspect="wide" helper="الصورة الكبيرة أعلى صفحتك." />
+                <ImageUploadField label="الصورة الرئيسية" value={form.hero_image_url} onChange={(url) => setPhoto("hero_image_url", url)} aspect="wide" helper="الصورة الكبيرة أعلى صفحتك." />
                 <Uploads cols={2}>
-                  <ImageUploadField label="صورة الشيف" value={form.chef_photo_url} onChange={(url) => update("chef_photo_url", url)} aspect="square" />
-                  <ImageUploadField label="صورة مرافقة للقصة" value={form.accent_image_url} onChange={(url) => update("accent_image_url", url)} aspect="square" helper="تظهر بجانب قصة الشيف." />
+                  <ImageUploadField label="صورة الشيف" value={form.chef_photo_url} onChange={(url) => setPhoto("chef_photo_url", url)} aspect="square" />
+                  <ImageUploadField label="صورة مرافقة للقصة" value={form.accent_image_url} onChange={(url) => setPhoto("accent_image_url", url)} aspect="square" helper="تظهر بجانب قصة الشيف." />
                 </Uploads>
               </Block>
               <Block title="المعرض (حتى 8)">
@@ -1285,39 +1376,33 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
       body: (
         <Grid>
           <Block title="الألوان" hint="تستطيع تغييرها لاحقًا من المحرر.">
-            {own ? (
+            {form.own_colors ? (
               <div className="rw-lrow" role="radiogroup" aria-label={`ألوان ${place}`}>
-                {(["night", "day"] as const).map((id) => {
-                  const c = own[id]
-                  const on = form.own_look === id
-                  return (
-                    <button key={id} type="button" role="radio" aria-checked={on} className="rw-lr" onClick={() => { lookTouched.current = true; update("own_look", id) }}>
-                      <span className="rw-lr-dots" aria-hidden>{[c.background, c.text, c.accent].map((x, i) => <i key={i} style={{ background: x }} />)}</span>
-                      <b>ألوان {mine} · {id === "night" ? "ليلي" : "نهاري"}</b>
-                      <span className="rw-lr-tick" aria-hidden>{on ? "✓" : ""}</span>
-                    </button>
-                  )
-                })}
+                <button type="button" role="radio" aria-checked={!!ownColors} className="rw-lr" onClick={() => { lookTouched.current = true; update("own_look", "own") }}>
+                  <span className="rw-lr-dots" aria-hidden>{[form.own_colors.background, form.own_colors.accent, form.own_colors.secondary || form.own_colors.accent].map((x, i) => <i key={i} style={{ background: x }} />)}</span>
+                  <b>ألوان {mine}</b>
+                  <span className="rw-lr-tick" aria-hidden>{ownColors ? "✓" : ""}</span>
+                </button>
               </div>
             ) : null}
-            {own ? <p className="zb-note" style={{ margin: "8px 0 14px" }}>أوّل لونين أخذناهما من صورك. أو اختر شكلًا جاهزًا:</p> : null}
-            <Presets presets={RESTAURANT_PRESETS} value={form.own_look ? "" : form.style_preset} onChange={(id) => { lookTouched.current = true; setForm((p) => ({ ...p, style_preset: id as Form["style_preset"], own_look: "" })) }} />
+            {form.own_colors ? <p className="zb-note" style={{ margin: "8px 0 14px" }}>{OWN_FROM_AR[form.own_from] ? `أخذناها ${OWN_FROM_AR[form.own_from]}، لا من صور الأكل: صفحة بيضاء، ولونك على الأزرار، ولونك الثاني على الأسعار والعناوين الصغيرة.` : "صفحة بيضاء، ولونك على الأزرار، ولونك الثاني على الأسعار والعناوين الصغيرة."} أو اختر شكلًا جاهزًا:</p> : null}
+            <Presets presets={PRESETS_AR} value={ownColors ? "" : form.style_preset} onChange={(id) => { lookTouched.current = true; setForm((p) => ({ ...p, style_preset: id as Form["style_preset"], own_look: "" })) }} />
           </Block>
           <Block title="معاينة الألوان" hint="هكذا تبدو الألوان في موقعك. الموقع كاملًا يفتح بعد البناء.">
             <div className="rw-live" style={{ background: shownColors.background, color: shownColors.text, borderColor: shownColors.border }}>
-              <span className="rw-live-eye" style={{ color: shownColors.accent }}>{form.cuisine || "مأكولات شامية"} · {form.city || "بيروت"}</span>
+              <span className="rw-live-eye" style={{ color: shownColors.secondary || shownColors.accent }}>{form.cuisine || "مأكولات شامية"} · {form.city || "بيروت"}</span>
               <b className="rw-live-h" style={{ fontFamily: (RESTAURANT_PRESETS.find((p) => p.id === form.style_preset) || RESTAURANT_PRESETS[0]).heading_font }}>{form.brand_name || "اسم مطعمك"}</b>
               <div className="rw-live-card" style={{ background: shownColors.surface, borderColor: shownColors.border }}>
                 <span>{form.categories[0]?.items[0]?.name || "طبق اليوم"}</span>
-                <span style={{ color: shownColors.accent }}>{form.categories[0]?.items[0]?.price || "$24"}</span>
+                <span style={{ color: shownColors.secondary || shownColors.accent }}>{form.categories[0]?.items[0]?.price || "$24"}</span>
               </div>
-              <span className="rw-live-btn" style={{ background: shownColors.accent, color: shownColors.background }}>احجز طاولة</span>
+              <span className="rw-live-btn" style={{ background: shownColors.accent, color: inkOn(shownColors.accent, "#0a0a0c") }}>احجز طاولة</span>
             </div>
           </Block>
           <Review
             facts={[
               { label: "الحقول المطلوبة", value: `${required.filter(Boolean).length} من ${required.length}` },
-              { label: "الألوان", value: form.own_look ? `ألوان ${mine} · ${form.own_look === "night" ? "ليلي" : "نهاري"}` : RESTAURANT_PRESETS.find((p) => p.id === form.style_preset)?.name ?? "—" },
+              { label: "الألوان", value: ownColors ? `ألوان ${mine}` : PRESETS_AR.find((p) => p.id === form.style_preset)?.name ?? "—" },
               { label: "نوع المكان", value: typeLabel ?? "—" },
               { label: "أصناف القائمة", value: counts.dropped ? `${counts.valid} (+${counts.dropped} ناقصة)` : counts.valid },
               { label: "أيام مفتوحة", value: `${form.hours.filter((h) => !h.closed).length} من 7` },

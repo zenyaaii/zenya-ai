@@ -310,6 +310,7 @@ function RootDesign({ api }: { api: PanelApi }) {
     ['النص على الخلفية', col.text, col.background, 4.5],
     ['النص الثانوي على الخلفية', col.muted, col.background, 3],
     ['اللون المميز على الخلفية', col.accent, col.background, 3],
+    ['لون الأسعار والعناوين على الخلفية', col.secondary || col.accent2, col.background, 4.5],
   ]
   return (
     <>
@@ -339,7 +340,8 @@ function RootDesign({ api }: { api: PanelApi }) {
       </div>
       <div id="toks">
         {c.colorTokens.map(({ key, label }) => {
-          const v = col[key] || '#000000'
+          // The second colour falls back to the accent, which draws those details when there is none.
+          const v = col[key] || (key === 'secondary' || key === 'accent2' ? col.accent : '') || '#000000'
           const isB = key === 'border'
           return (
             <div key={key} className="tok" data-tok={key}>

@@ -1,15 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { measure, identityFromPixels, logoInk, paletteOf } from '@/lib/restaurant-build/palette'
+import { brandRoles, calmPalette, SOURCE_ORDER, type BrandSource } from '@/lib/build/brand-colors'
 
 /**
- * The owner's own colours, for the build wizard's colour list.
+ * The owner's own colours, for the build wizard's colour list. No AI is
+ * called: the pixels choose. Only our storage host is fetched, so this cannot
+ * be pointed at anything else.
  *
- * Takes up to four of the photos the owner kept (they are all copies in our
- * own storage by now: Google, Instagram and uploads alike) and measures their
- * real colours. No AI is called: the pixels choose. Returns a day palette, a
- * night palette and a few second colours the owner may add.
- *
- * Only our storage host is fetched, so this cannot be pointed at anything else.
+ * Two readings, one call:
+ *   roles + calm  (lib/build/brand-colors) from the pictures sorted by where
+ *                 they came from, in Anas's order: `menu`, `social` (his posts),
+ *                 `logo` (his profile picture, his sign), `place` (his room).
+ *                 The calm palette is what every site is built in now
+ *                 («ج · هادئ لكل المواقع», 2026-11-30)
+ *   day + night   the older reading of up to four kept `photos` (and a
+ *                 `logo`), still used by the brand-story wizard
  */
 
 const PER_HOUR = 30
@@ -55,10 +60,27 @@ async function fetchImage(u: string): Promise<Buffer | null> {
 export async function POST(req: NextRequest) {
   const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'anon'
   if (throttled(ip)) return NextResponse.json({ error: 'busy' }, { status: 429 })
-  let body: { photos?: unknown; logo?: unknown }
+  let body: { photos?: unknown; logo?: unknown } & Partial<Record<BrandSource, unknown>>
   try { body = await req.json() } catch { return NextResponse.json({ error: 'bad' }, { status: 400 }) }
-  const urls = (Array.isArray(body.photos) ? body.photos : []).filter(ours).slice(0, 4)
-  if (!urls.length) return NextResponse.json({ error: 'no_photos' }, { status: 400 })
+  const list = (v: unknown, n: number) => (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []).filter(ours).slice(0, n)
+  const typed: Record<BrandSource, string[]> = { menu: list(body.menu, 6), social: list(body.social, 8), logo: list(body.logo, 2), place: list(body.place, 4) }
+  const urls = list(body.photos, 4)
+  if (!urls.length && !SOURCE_ORDER.some((k) => typed[k].length)) return NextResponse.json({ error: 'no_photos' }, { status: 400 })
+
+  // The owner's own colours, sources in order (the kept photos stand in for his room when nothing else was sent).
+  let roles: Awaited<ReturnType<typeof brandRoles>> = null
+  if (SOURCE_ORDER.some((k) => typed[k].length) || urls.length) {
+    const got = async (us: string[]) => (await Promise.all(us.map(fetchImage))).filter((b): b is Buffer => !!b)
+    roles = await brandRoles({
+      menu: await got(typed.menu), social: await got(typed.social), logo: await got(typed.logo),
+      place: await got(typed.place.length || SOURCE_ORDER.slice(0, 3).some((k) => typed[k].length) ? typed.place : urls),
+    }).catch(() => null)
+  }
+  const calm = roles ? calmPalette(roles) : null
+  if (!urls.length) {
+    if (!roles) return NextResponse.json({ error: 'no_colour' }, { status: 422 })
+    return NextResponse.json({ roles, calm })
+  }
 
   const bufs = (await Promise.all(urls.map(fetchImage))).filter((b): b is Buffer => !!b)
   const measured = (await Promise.all(bufs.map((b) => measure(b).catch(() => [])))).flat()
@@ -69,6 +91,6 @@ export async function POST(req: NextRequest) {
     const ink = lb ? await logoInk(lb).catch(() => null) : null
     if (ink) identity.splice(1, identity.length, ink)
   }
-  if (!identity.length) return NextResponse.json({ error: 'no_colour' }, { status: 422 })
-  return NextResponse.json({ day: paletteOf(identity, 'light'), night: paletteOf(identity, 'dark'), seconds })
+  if (!identity.length) return roles ? NextResponse.json({ roles, calm }) : NextResponse.json({ error: 'no_colour' }, { status: 422 })
+  return NextResponse.json({ day: paletteOf(identity, 'light'), night: paletteOf(identity, 'dark'), seconds, roles, calm })
 }

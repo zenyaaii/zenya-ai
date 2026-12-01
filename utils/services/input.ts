@@ -8,7 +8,9 @@ export const serviceInputSchema = z.object({
     city: z.string().min(2).max(60),
     region: z.string().max(80).optional(),
     owner_name: z.string().max(80).optional(),
-    years_in_business: z.string().max(40).optional()
+    years_in_business: z.string().max(40).optional(),
+    /** The name on the sign in Latin letters, when it has one. */
+    latin: z.string().trim().max(60).optional()
   }),
   contact: z.object({
     phone: z.string().min(4).max(40),

@@ -44,9 +44,10 @@ export const SERVICES_EDITOR_CONFIG: EditorConfig = {
       summary: (c) => String(c?.brand?.name || ''),
       fields: [
         { type: 'text', path: 'brand.name',       label: 'اسم النشاط' },
+        { type: 'text', path: 'brand.latin',      label: 'الاسم بالإنجليزية (إن كان على اللافتة)' },
         {
           type: 'choice', path: 'brand.name_display', label: 'إذا كان الاسم بالعربي والإنجليزي', fallback: 'rotate',
-          when: (c: any) => isTwoLanguageName(c?.brand?.name),
+          when: (c: any) => isTwoLanguageName([c?.brand?.name, c?.brand?.latin].filter(Boolean).join(' ')),
           options: [
             { value: 'rotate', label: 'يتبدّل' },
             { value: 'stack', label: 'الاثنان معًا' },

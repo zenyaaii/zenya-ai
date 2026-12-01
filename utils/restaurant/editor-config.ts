@@ -15,7 +15,8 @@ import type { EditorConfig, EditorFieldDef } from '@/utils/theme-editor-types'
 
 const TOKENS = [
   { key: 'primary',    label: 'الأساسي' },
-  { key: 'accent',     label: 'اللون المميز' },
+  { key: 'accent',     label: 'لون الأزرار' },
+  { key: 'secondary',  label: 'لون الأسعار والعناوين' },
   { key: 'background', label: 'الخلفية' },
   { key: 'surface',    label: 'البطاقات' },
   { key: 'text',       label: 'النص' },
@@ -301,6 +302,7 @@ export const RESTAURANT_EDITOR_CONFIG: EditorConfig = {
       fields: [
         { type: 'logo' },
         T('brand.name', 'اسم المطعم', { max: 30, need: { t: 'اسم المطعم فارغ' } }),
+        T('brand.latin', 'الاسم بالإنجليزية (إن كان على اللافتة)', { max: 40 }),
         T('brand.cuisine', 'نوع المطبخ'),
         T('brand.tagline', 'جملة تعريفية', { max: 90 }),
         T('brand.city', 'المدينة'),

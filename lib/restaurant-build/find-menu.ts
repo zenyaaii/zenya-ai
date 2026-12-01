@@ -2,30 +2,40 @@ import sharp from 'sharp'
 import { AiClient } from '@/lib/ai-client'
 import { AI_MODEL, AI_MODEL_FAST } from '@/lib/ai'
 import { logAiUsage } from '@/lib/ai-usage'
+import { BUILD_RULES, withBuildRules } from '@/lib/build-rules'
 import { analyzeOne, mergeResults, parseJsonSafe, withTimeout, type Category, type Legibility } from '@/lib/menu-ocr'
-import { cleanPhotos, contactSheet, applyVerdicts, choose, judgePrompt, hamming, type Pic } from './photos'
-import type { RawPhoto } from './sources'
+import { cleanPhotos, contactSheet, applyVerdicts, choose, judgePrompt, hamming, type Judged, type Pic } from './photos'
+import { instagramMenuHighlight, type RawPhoto } from './sources'
 import { dishKey } from '@/lib/menu-match'
+import { rolesFromJudged, calmPalette, type BrandRoles, type CalmPalette } from '@/lib/build/brand-colors'
 
 /**
- * «جاري قلب المنيو»: the wizard's menu step fills itself from the place's own
- * pages, so the owner does not have to photograph a menu that is already on
- * Google or Instagram (Anas, 2026-11-14).
+ * «نبحث عن قائمتك»: the wizard's menu step fills itself from the owner's own
+ * pages, so he does not photograph a menu he already published.
  *
- *  1 look   every photo the links gave us, on one numbered contact sheet, with
- *           the same visitor's eye the lead build uses (judgePrompt): which
- *           ones are a printed menu, which are dishes, which break the photo
- *           rules (women, faces, tattoos, 3D/CGI, posters).
- *  2 read   each menu photo at full size, a wide one in two overlapping halves
- *           (the trick the upload path uses). The reader also says how sure
- *           it is. Nothing fills yet: the wizard shows the owner the photos,
- *           marks the unclear ones, and fills only from the ones he confirms
- *           as his menu (Anas, 2026-11-14: "show him the menu first, is this
- *           the right one, is it clear; if not, he swaps it").
- *  3 text   no readable menu photo, but the captions carry a priced list:
- *           read that, with the same no-invention rules.
- *  4 dress  dishes the visitor's eye recognised in clean, appetising photos;
- *           the wizard puts each beside the menu item of the same name.
+ * Where the menu is looked for, in Anas's order (2026-11-29), stopping at the
+ * first that has it:
+ *  1 Google, the owner's own photos: the photos he put on his Maps page
+ *    («دار الشيباني»: 4 menu pages among 16). The photos his links gave us
+ *    (Google's 10, his Instagram posts) are looked at on the same sheet.
+ *  2 Instagram, the highlight he named for his menu («لبش»: "Menu", the whole
+ *    menu on two pages). Fetched only when 1 found no menu.
+ *  3 Nothing: the wizard asks him for photos of his menu, reads them, and he
+ *    completes and corrects the rest.
+ * Visitors' menu photos are never read («لبش»: the same menu shot 39 times,
+ * $0.63 to read). At most MAX_MENU_PAGES photos are read, and the reading
+ * stops when two photos in a row add no new dish.
+ *
+ *  look  every photo on one numbered contact sheet, with the visitor's and the
+ *        photographer's eye (judgePrompt): which are a menu, which are dishes,
+ *        which break the photo rules (women, faces, tattoos, 3D, posters), and
+ *        which ones the site should show where.
+ *  read  each menu photo at full size, a wide or very tall one in two
+ *        overlapping halves. The reader says how sure it is; nothing fills
+ *        until the owner confirms the pages (Anas, 2026-11-14).
+ *  text  no menu photo anywhere, but his captions carry a priced list.
+ *  dress dishes recognised in clean, appetising photos, for the menu item of
+ *        the same name.
  *
  * Nothing is invented: what is not printed stays empty for the owner.
  */
@@ -36,29 +46,48 @@ export type MenuPage = {
   clear: boolean
   /** Why it is not clear, in Arabic, for the owner. */
   why?: string
-  /** When it was put on Google (YYYY-MM-DD), so an old menu can be told from the current one. */
+  /** When it was published (YYYY-MM-DD), so an old menu can be told from the current one. */
   date?: string
   categories: Category[]
 }
 
+export type MenuSource = 'google-owner' | 'photos' | 'instagram-highlight' | 'captions' | 'none'
+
 export type FoundMenu = {
   /** The menu photos found, best first, each already read. The owner confirms before anything fills. */
   pages: MenuPage[]
+  /** Where the pages (or the caption list) came from, for the owner's message. */
+  source: MenuSource
   /** A priced list in the Instagram captions, when no menu photo was found. */
   captions: Category[]
   /** Clean dish photos the visitor's eye recognised, to sit beside the menu item of that name. */
   dishes: { url: string; dish: string }[]
   /** Every photo looked at, with the verdict: the wizard drops the rejected ones from its picks. */
-  photos: { url: string; ok: boolean; kind: string; why?: string }[]
-  /** The visitor's pick for the home page's big photo, when one is good enough. */
+  photos: { url: string; ok: boolean; kind: string; why?: string; text?: boolean }[]
+  /**
+   * The business's own colours, read from what the judge sorted: its menu
+   * pages first, then its designed posts and profile picture, its logo, its
+   * room (lib/build/brand-colors). Null when none has a colour of its own.
+   */
+  brand?: { roles: BrandRoles; calm: CalmPalette } | null
+  /** The picture for the home page's big photo, when one is good enough. */
   hero?: string
+  /** The picture for «من نحن»: inside the place, or hands at work. Never stock. */
+  story?: string
+  /** The gallery, best and most varied first (up to 8). */
+  gallery: string[]
+  /** The owner's own Google photos copied to our storage for the site (the wizard offers them with the rest). */
+  added: string[]
 }
 
-// Every page of the menu, not a sample: Anas pays for the reads (2026-11-14).
-const MAX_MENU_PHOTOS = 40
-const READ_AT_ONCE = 8
+/** At most this many menu photos are read for one place (Anas, 2026-11-29: «لو بيكلف ... لا تسويش»). */
+export const MAX_MENU_PAGES = 6
+/** Read two at a time: quick, and two photos in a row that add nothing end the reading. */
+const READ_AT_ONCE = 2
 const WIDE = 1.2
 const TALL = 1.7
+const SHEET_MAX = 30
+const GOOGLE_IMAGE = /^https:\/\/[a-z0-9.-]*(googleusercontent|ggpht|gstatic)\.com\//i
 
 async function fetchImage(url: string): Promise<Buffer | null> {
   try {
@@ -96,83 +125,146 @@ async function parts(j: Pic): Promise<string[]> {
 }
 
 /** Runs fn over items, at most n at a time, keeping the order. */
-async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+async function pool<T, R>(items: T[], n: number, fn: (x: T, i: number) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length)
   let next = 0
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
-    while (next < items.length) { const i = next++; out[i] = await fn(items[i]) }
+    while (next < items.length) { const i = next++; out[i] = await fn(items[i], i) }
   }))
   return out
 }
 
-const CAPTION_PROMPT = `You are given the captions a restaurant posted on its own Instagram. Some may list dishes with prices.
+const CAPTION_PROMPT = withBuildRules(`You are given the captions a restaurant posted on its own Instagram. Some may list dishes with prices.
 Extract ONLY dishes that appear with an explicit price in the captions. Never invent a dish, a price or a description; keep names exactly as written, in their language. Prices with Western digits, currency as written.
 Group under the section names the captions use; otherwise one section named "القائمة".
 If fewer than three priced dishes are written, return an empty categories array.
-Return strict JSON: { "categories": [ { "name": "", "description": "", "items": [ { "name": "", "price": "", "description": "", "badge": "" } ] } ] }`
+Return strict JSON: { "categories": [ { "name": "", "description": "", "items": [ { "name": "", "price": "", "description": "", "badge": "" } ] } ] }`)
 
 const priced = (t: string) => (t.match(/\d{1,4}(?:[.,]\d{1,2})?\s*(?:ج\.?م|جنيه|ر\.?س|ريال|د\.?إ|درهم|د\.?ك|دينار|ل\.?ل|ليرة|\$|€|£|EGP|SAR|AED|KWD|JOD|QAR|BHD|OMR|LBP|USD)/gi) || []).length
 
-export async function findMenu(
+const AR_LETTER = /[؀-ۿ]/g
+const LAT_LETTER = /[A-Za-z]/g
+/** Share of a page's dish names written in Arabic letters. */
+function arabicShare(cats: Category[]): number {
+  const t = cats.flatMap((c) => c.items.map((i) => i.name)).join(' ')
+  const a = (t.match(AR_LETTER) || []).length, l = (t.match(LAT_LETTER) || []).length
+  return a + l ? a / (a + l) : 0
+}
+
+/**
+ * The same menu printed twice, once in Arabic and once in English («لبش»'s
+ * highlight): keep the Arabic pages. English pages stay when they hold more
+ * than the Arabic ones do, or when there is no Arabic page at all: then the
+ * English is the owner's own menu (Anas, 2026-11-29: English is fine when the
+ * owner wants it).
+ */
+export function dropTranslations(pages: MenuPage[]): MenuPage[] {
+  const n = (p: MenuPage) => p.categories.reduce((k, c) => k + c.items.length, 0)
+  const ar = pages.filter((p) => arabicShare(p.categories) >= 0.5)
+  const en = pages.filter((p) => arabicShare(p.categories) < 0.5)
+  if (!ar.length || !en.length) return pages
+  const arItems = ar.reduce((k, p) => k + n(p), 0), enItems = en.reduce((k, p) => k + n(p), 0)
+  return arItems >= enItems * 0.7 ? ar : pages
+}
+
+/** Read menu photos in order, two at a time, until MAX_MENU_PAGES or two photos in a row add no new dish. */
+async function readPages(ai: AiClient, list: { pic: Pic; date?: string }[], cuisine: string | undefined, userId: string | null): Promise<MenuPage[]> {
+  const pages: MenuPage[] = []
+  const seen = new Set<string>()
+  const todo = list.slice(0, MAX_MENU_PAGES)
+  for (let i = 0; i < todo.length; i += READ_AT_ONCE) {
+    const batch = todo.slice(i, i + READ_AT_ONCE)
+    const read = await Promise.all(batch.map(async ({ pic, date }): Promise<MenuPage | null> => {
+      const ps = await parts(pic)
+      const reads = await Promise.all(ps.map((p) => analyzeOne(ai, p, cuisine, userId, { judge: true, half: ps.length > 1 })))
+      const categories = mergeResults(reads.map((r) => r.categories))
+      const items = categories.flatMap((c) => c.items)
+      const withPrice = items.filter((x) => /\d/.test(x.price)).length
+      const legs = reads.map((r) => r.legibility as Legibility | undefined)
+      // A cover, a poster or an unreadable photo is not shown as the menu at all.
+      if (!items.length || (legs.every((l) => l === 'poor') && items.length < 3)) return null
+      const why = reads.some((r) => !r.ok) ? 'لم نقرأها كلها'
+        : legs.some((l) => l !== 'full') ? 'بعض الأسماء أو الأسعار غير واضحة أو مقطوعة'
+        : withPrice < Math.ceil(items.length * 0.6) ? 'أسعارها غير واضحة'
+        : undefined
+      return { url: pic.url, clear: !why, why, categories, date }
+    }))
+    let fresh = 0
+    for (const pg of read) {
+      if (!pg) continue
+      pages.push(pg)
+      for (const it of pg.categories.flatMap((c) => c.items)) {
+        const k = dishKey(it.name)
+        if (k && !seen.has(k)) { seen.add(k); fresh++ }
+      }
+    }
+    // Two photos that add no dish we did not have: the rest is the same menu again.
+    if (pages.length && !fresh) break
+  }
+  return dropTranslations(pages)
+}
+
+export type MenuRead = {
+  pages: MenuPage[]
+  source: MenuSource
+  /** A priced list in the Instagram captions, when no menu photo was found. */
+  captions: Category[]
+}
+
+/**
+ * The menu, from photos already looked at, in Anas's order: the owner's own
+ * menu pages on Google (newest first), then a menu photo among his links'
+ * photos, then the highlight he named for his menu on Instagram, then a
+ * priced list in his captions. Nothing found: the caller asks the owner for
+ * photos of his menu. Shared by the wizard (findMenu) and the lead build,
+ * which has already judged its photos and should not pay for a second look.
+ */
+export async function readMenu(
   ai: AiClient,
-  opts: { photos: string[]; menuTab?: { url: string; date?: string }[]; captions?: string[]; cuisine?: string; userId: string | null }
-): Promise<FoundMenu> {
-  // 1 — fetch and look, all at once on one sheet. The Google «Menu» tab is
-  // fetched alongside: those photos ARE the menu, so they skip the sheet.
-  const [raw, tabRaw] = await Promise.all([
-    Promise.all(opts.photos.slice(0, 22).map(async (url, i) => {
-      const buf = await fetchImage(url)
-      return buf ? { id: `u${i}`, src: (/\/instagram\//.test(url) ? 'instagram' : 'google') as RawPhoto['src'], url, buf } : null
-    })),
-    pool((opts.menuTab || []).slice(0, MAX_MENU_PHOTOS).map((x) => x.url), READ_AT_ONCE, async (url) => {
-      const buf = await fetchImage(url)
-      return buf ? { id: `m${url.length}${url.slice(-6)}`, src: 'google' as RawPhoto['src'], url, buf } : null
-    }),
-  ]).then(([a, b]) => [a.filter(Boolean) as RawPhoto[], b.filter(Boolean) as RawPhoto[]])
-  const [pics, tab] = await Promise.all([cleanPhotos(raw), cleanPhotos(tabRaw, MAX_MENU_PHOTOS)])
-  let verdict: any = {}
-  if (pics.length) {
-    const sheet = await contactSheet(pics)
-    const res = await withTimeout(ai.chat.completions.create({
-      model: AI_MODEL, max_tokens: 3000, response_format: { type: 'json_object' },
-      messages: [{ role: 'user', content: [
-        { type: 'text', text: judgePrompt('restaurant') },
-        { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${sheet.toString('base64')}`, detail: 'high' } },
-      ] }],
-    }), 60_000, 'menu_judge').catch(() => null)
-    if (res) {
-      await logAiUsage({ operation: 'menu-find-photos', userId: opts.userId, model: AI_MODEL }, res.usage)
-      try { verdict = parseJsonSafe(res.choices?.[0]?.message?.content || '{}') } catch { verdict = {} }
+  judged: Judged[],
+  opts: {
+    /** When each of the owner's Google photos was put up (YYYY-MM-DD), by photo id. */
+    dates?: Map<string, string | undefined>
+    /** His Instagram account (a handle or a profile URL): its menu highlight is read when Google has no menu. */
+    instagram?: string
+    captions?: string[]
+    cuisine?: string
+    userId: string | null
+    /** Copies a photo to our storage. Instagram's addresses expire within hours: the wizard shows our copy. */
+    keep?: (p: Pic) => Promise<string | null>
+  },
+): Promise<MenuRead> {
+  const date = (j: Judged) => opts.dates?.get(j.id) || ''
+  const isMenu = (j: Judged) => j.v.kind === 'menu' && !j.v.cgi && !j.v.tattoo && j.v.people !== 'women' && j.v.people !== 'faces'
+  const menus = [
+    ...judged.filter((j) => j.owner && isMenu(j)).sort((a, b) => date(b).localeCompare(date(a)) || b.v.quality - a.v.quality),
+    ...judged.filter((j) => !j.owner && isMenu(j)).sort((a, b) => b.v.quality - a.v.quality),
+  ].filter((j, i, all) => all.findIndex((x) => hamming(x.hash, j.hash) <= 8) === i)
+  let pages = await readPages(ai, menus.map((pic) => ({ pic, date: date(pic) || undefined })), opts.cuisine, opts.userId)
+  let source: MenuSource = !pages.length ? 'none'
+    : pages.some((p) => menus.find((m) => m.url === p.url)?.owner) ? 'google-owner' : 'photos'
+
+  // Then his Instagram highlight, only now: it costs a little, and Google may already have had it.
+  if (!pages.length && opts.instagram) {
+    const frames = await instagramMenuHighlight(opts.instagram, MAX_MENU_PAGES).catch(() => [])
+    const raw = (await pool(frames, 4, async (f) => {
+      const buf = await fetchImage(f.url)
+      return buf ? { id: `h${f.url.length}${f.url.slice(-8).replace(/[^A-Za-z0-9]/g, '')}`, src: 'instagram' as RawPhoto['src'], url: f.url, buf } : null
+    })).filter(Boolean) as RawPhoto[]
+    const hl = await cleanPhotos(raw, MAX_MENU_PAGES)
+    pages = await readPages(ai, hl.map((pic) => ({ pic, date: frames.find((f) => f.url === pic.url)?.date })), opts.cuisine, opts.userId)
+    if (pages.length) {
+      source = 'instagram-highlight'
+      const keep = opts.keep
+      if (keep) pages = await Promise.all(pages.map(async (pg) => {
+        const pic = hl.find((x) => x.url === pg.url)
+        const u = pic ? await keep(pic).catch(() => null) : null
+        return u ? { ...pg, url: u } : pg
+      }))
     }
   }
-  const judged = applyVerdicts(pics, verdict)
-  const picks = choose(judged, Number(verdict?.hero) || 0)
 
-  // 2 — read EVERY menu photo, and say how clear each one is: the menu tab
-  // in Google's own order (the pages run in order there), then any menu photo
-  // among the links' photos that is not one of those pages again.
-  const linkMenus = judged
-    .filter((j) => j.v.kind === 'menu' && !j.v.cgi && !j.v.tattoo && j.v.people !== 'women' && j.v.people !== 'faces')
-    .sort((a, b) => b.v.quality - a.v.quality)
-  const candidates: Pic[] = [...tab]
-  for (const j of linkMenus) if (!candidates.some((c) => hamming(c.hash, j.hash) <= 8)) candidates.push(j)
-  const read = await pool(candidates.slice(0, MAX_MENU_PHOTOS), READ_AT_ONCE, async (j): Promise<MenuPage | null> => {
-    const ps = await parts(j)
-    const reads = await Promise.all(ps.map((p) => analyzeOne(ai, p, opts.cuisine, opts.userId, { judge: true, half: ps.length > 1 })))
-    const categories = mergeResults(reads.map((r) => r.categories))
-    const items = categories.flatMap((c) => c.items)
-    const withPrice = items.filter((i) => /\d/.test(i.price)).length
-    const legs = reads.map((r) => r.legibility as Legibility | undefined)
-    // A cover, a poster or an unreadable photo is not shown as the menu at all.
-    if (!items.length || (legs.every((l) => l === 'poor') && items.length < 3)) return null
-    const why = reads.some((r) => !r.ok) ? 'لم نقرأها كلها'
-      : legs.some((l) => l !== 'full') ? 'بعض الأسماء أو الأسعار غير واضحة أو مقطوعة'
-      : withPrice < Math.ceil(items.length * 0.6) ? 'أسعارها غير واضحة'
-      : undefined
-    return { url: j.url, clear: !why, why, categories, date: opts.menuTab?.find((x) => x.url === j.url)?.date }
-  })
-  const pages = read.filter(Boolean) as MenuPage[]
-  // 3 — no menu photo at all: the captions, when they carry prices.
+  // No menu photo at all: the captions, when they carry prices.
   let categories: Category[] = []
   const captions = (opts.captions || []).map((c) => String(c || '').trim()).filter(Boolean).slice(0, 12)
   if (!pages.length && captions.length && priced(captions.join('\n')) >= 3) {
@@ -194,19 +286,119 @@ export async function findMenu(
         if (categories.reduce((n, c) => n + c.items.length, 0) < 3) categories = []
       } catch { categories = [] }
     }
+    if (categories.length) source = 'captions'
   }
+  return { pages, source, captions: categories }
+}
 
-  // 4 — clean dish photos, for the menu item of the same name.
-  const dishes = judged
-    .filter((j) => j.ok && (j.v.kind === 'food' || j.v.kind === 'drink') && j.v.dish && j.v.quality >= 6 && j.v.appetite >= 6)
-    .map((j) => ({ url: j.url, dish: j.v.dish }))
+export async function findMenu(
+  ai: AiClient,
+  opts: {
+    /** Photos already in our storage: Google's 10 and the Instagram posts. */
+    photos: string[]
+    /** The owner's own photos on Google (googleOwnerPhotos), newest first. */
+    owner?: { url: string; date?: string }[]
+    /** His Instagram account: its menu highlight is read when Google has no menu. */
+    instagram?: string
+    captions?: string[]
+    cuisine?: string
+    userId: string | null
+    /** Copies a photo to our storage, for the site. Without it the owner's Google photos are judged and read, never shown. */
+    keep?: (p: Pic) => Promise<string | null>
+    /** His Instagram profile picture, in our storage: read for his colours. */
+    logo?: string
+  }
+): Promise<FoundMenu> {
+  // 1 — fetch and look, all on one sheet: the owner's own Google photos first,
+  // then what the links gave us.
+  const owned = (opts.owner || []).slice(0, 16)
+  const dates = new Map(owned.map((x, i) => [`o${i + 1}`, x.date]))
+  const [ownerRaw, linkRaw] = await Promise.all([
+    pool(owned, 6, async (x, i) => {
+      const buf = await fetchImage(x.url)
+      return buf ? { id: `o${i + 1}`, src: 'google' as RawPhoto['src'], url: x.url, buf, owner: true } : null
+    }),
+    Promise.all(opts.photos.slice(0, 22).map(async (url, i) => {
+      const buf = await fetchImage(url)
+      return buf ? { id: `u${i}`, src: (/\/instagram\//.test(url) ? 'instagram' : 'google') as RawPhoto['src'], url, buf } : null
+    })),
+  ])
+  const [ownerPics, linkPics] = await Promise.all([
+    cleanPhotos(ownerRaw.filter(Boolean) as RawPhoto[], 16),
+    cleanPhotos(linkRaw.filter(Boolean) as RawPhoto[], 22),
+  ])
+  // A photo that is both his and among the links' (Google's 10 often are his)
+  // is one photo: his mark, and the address of the copy the wizard already has,
+  // so the owner never sees the same photo twice.
+  const twin = (o: Pic) => linkPics.find((l) => hamming(l.hash, o.hash) <= 6)
+  const pics: Pic[] = [
+    ...ownerPics.map((o) => { const l = twin(o); return l ? { ...o, url: l.url, src: l.src } : o }),
+    ...linkPics.filter((l) => !ownerPics.some((o) => hamming(o.hash, l.hash) <= 6)),
+  ].slice(0, SHEET_MAX)
+  let verdict: any = {}
+  if (pics.length) {
+    const sheet = await contactSheet(pics)
+    const res = await withTimeout(ai.chat.completions.create({
+      model: AI_MODEL, max_tokens: 4000, response_format: { type: 'json_object' },
+      messages: [{ role: 'system', content: BUILD_RULES }, { role: 'user', content: [
+        { type: 'text', text: judgePrompt('restaurant') },
+        { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${sheet.toString('base64')}`, detail: 'high' } },
+      ] }],
+    }), 60_000, 'menu_judge').catch(() => null)
+    if (res) {
+      await logAiUsage({ operation: 'menu-find-photos', userId: opts.userId, model: AI_MODEL }, res.usage)
+      try { verdict = parseJsonSafe(res.choices?.[0]?.message?.content || '{}') } catch { verdict = {} }
+    }
+  }
+  const judged = applyVerdicts(pics, verdict)
+  const picks = choose(judged, Number(verdict?.hero) || 0, Number(verdict?.story) || 0, Array.isArray(verdict?.gallery) ? verdict.gallery.map(Number) : [])
+
+  // 2 — the menu, in Anas's order.
+  const menu = await readMenu(ai, judged, { dates, instagram: opts.instagram, captions: opts.captions, cuisine: opts.cuisine, userId: opts.userId, keep: opts.keep })
+
+  // 3 — the site's photos. The owner's own Google photos are copied to our
+  // storage only when the site will show them (a site never points at Google).
+  const shown = new Map<string, string>()
+  const urlOf = async (j?: Judged): Promise<string | undefined> => {
+    if (!j) return undefined
+    // Already ours (a link photo, or the owner's photo that was also among them): shown as it is.
+    if (!j.owner || !GOOGLE_IMAGE.test(j.url)) return j.url
+    if (shown.has(j.id)) return shown.get(j.id)
+    const u = opts.keep ? await opts.keep(j).catch(() => null) : null
+    if (u) shown.set(j.id, u)
+    return u || undefined
+  }
+  const dishPicks = judged.filter((j) => j.ok && (j.v.kind === 'food' || j.v.kind === 'drink') && j.v.dish && j.v.quality >= 6 && j.v.appetite >= 6)
+    .sort((a, b) => b.v.appetite - a.v.appetite).slice(0, 8)
+  const [hero, story, gallery, dishes] = await Promise.all([
+    urlOf(picks.hero),
+    urlOf(picks.story),
+    Promise.all(picks.gallery.map(urlOf)).then((xs) => xs.filter((x): x is string => !!x)),
+    Promise.all(dishPicks.map(async (j) => ({ url: await urlOf(j), dish: j.v.dish }))).then((xs) => xs.filter((x): x is { url: string; dish: string } => !!x.url)),
+  ])
+
+  // 4 — his colours, from what was just looked at: no new call, no cost.
+  // The pages of an Instagram highlight were never on the sheet: their
+  // copies are fetched back; so is his profile picture.
+  const back = async (urls: string[]) => (await Promise.all(urls.map((u) => fetchImage(u)))).filter((b): b is Buffer => !!b)
+  const brand = await withTimeout((async () => {
+    const roles = await rolesFromJudged(judged, {
+      menu: menu.source === 'instagram-highlight' ? await back(menu.pages.slice(0, 4).map((p) => p.url)) : [],
+      logo: opts.logo ? await back([opts.logo]) : [],
+    }, Array.isArray(verdict?.identity) ? verdict.identity.filter((x: unknown) => typeof x === 'string') : [])
+    return roles ? { roles, calm: calmPalette(roles) } : null
+  })(), 20_000, 'brand_colours').catch(() => null)
 
   return {
-    pages,
-    captions: categories,
+    ...menu,
     dishes,
-    photos: judged.map((j) => ({ url: j.url, ok: j.ok, kind: j.v.kind, why: j.why })),
-    hero: picks.hero?.url,
+    brand,
+    // The verdict on every photo the wizard already has (his Google-only photos it never had).
+    photos: judged.filter((j) => !GOOGLE_IMAGE.test(j.url)).map((j) => ({ url: j.url, ok: j.ok, kind: j.v.kind, why: j.why, text: j.v.text || undefined })),
+    hero,
+    story,
+    gallery,
+    added: Array.from(new Set(shown.values())),
   }
 }
 
@@ -233,7 +425,7 @@ export async function tidyMenu(ai: AiClient, cats: Category[], userId: string | 
   const input = cats.map((c, ci) => `${secs[ci].id} ${c.name}\n` + rows.filter((r) => r.sec === secs[ci].id).map((r) => `  ${r.id} ${r.item.name} | ${r.item.price}`).join('\n')).join('\n')
   const res = await withTimeout(ai.chat.completions.create({
     model: AI_MODEL, max_tokens: 12000, response_format: { type: 'json_object' },
-    messages: [{ role: 'system', content: TIDY_PROMPT }, { role: 'user', content: input.slice(0, 80_000) }],
+    messages: [{ role: 'system', content: withBuildRules(TIDY_PROMPT) }, { role: 'user', content: input.slice(0, 80_000) }],
   }), 150_000, 'menu_tidy')
   await logAiUsage({ operation: 'menu-tidy', userId, model: AI_MODEL }, res.usage)
   const ai_ = parseJsonSafe(res.choices?.[0]?.message?.content || '{}')

@@ -99,6 +99,17 @@
   "size": 21342
  },
  {
+  "p": "1-reports/2026-11-29-paid-wizard-run.md",
+  "group": "1-reports",
+  "sub": null,
+  "name": "2026-11-29-paid-wizard-run.md",
+  "date": "2026-11-29",
+  "ext": "md",
+  "kind": "paid-wizard-run",
+  "heading": "تشغيل المعالجات بروابط حقيقية: ماذا يُبنى، وكم يكلّف",
+  "size": 20618
+ },
+ {
   "p": "2-plans/2026-11-12-new-build-system-spec.md",
   "group": "2-plans",
   "sub": null,
@@ -196,6 +207,17 @@
   "kind": "qa-agent-plan",
   "heading": "خطة «فاحص بينون»: الأساس المرجعي + ايجنت الفحص الشامل + مقارنة المنافسين",
   "size": 10359
+ },
+ {
+  "p": "2-plans/2026-11-29-build-fixes-plan.md",
+  "group": "2-plans",
+  "sub": null,
+  "name": "2026-11-29-build-fixes-plan.md",
+  "date": "2026-11-29",
+  "ext": "md",
+  "kind": "build-fixes-plan",
+  "heading": "خطة إصلاح ما وجده التشغيل المدفوع",
+  "size": 20535
  },
  {
   "p": "2-plans/2026-12-plan.md",
