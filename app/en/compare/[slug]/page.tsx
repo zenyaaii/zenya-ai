@@ -18,7 +18,8 @@ export function generateStaticParams() {
   return COMPARISONS_EN.map((c) => ({ slug: c.slug }))
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
+export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const c = getComparisonEn(params.slug)
   if (!c) return {}
   const enUrl = `${SITE}/en/compare/${c.slug}`
@@ -36,7 +37,8 @@ export function generateMetadata({ params }: { params: { slug: string } }): Meta
   }
 }
 
-export default function ComparePageEn({ params }: { params: { slug: string } }) {
+export default async function ComparePageEn(props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   const c = getComparisonEn(params.slug)
   if (!c) notFound()
 

@@ -21,7 +21,8 @@ function none() {
   return new Response(null, { status: 404, headers: { 'Cache-Control': CACHE } })
 }
 
-export async function GET(req: Request, { params }: { params: { slug: string } }) {
+export async function GET(req: Request, props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   const theme = await lookupPublishedTheme(params.slug)
   if (!theme) return none()
   const { logo } = resolveSeo({

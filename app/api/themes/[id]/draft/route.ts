@@ -66,7 +66,8 @@ function clean(draft: unknown): Record<string, unknown> | null | 'bad' {
   return out
 }
 
-export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   let body: any = {}
   try { body = await req.json() } catch {}
   const draft = clean(body?.draft)
@@ -87,7 +88,8 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   return NextResponse.json({ ok: true })
 }
 
-export async function POST(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const o = await owned(params.id)
   if ('error' in o) return o.error
 

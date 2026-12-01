@@ -42,12 +42,11 @@ const nextConfig = {
   reactStrictMode: true,
   // Don't advertise the framework in every response (scanners mark it down).
   poweredByHeader: false,
-  experimental: {
-    // The admin «البحوث» routes read content/research/ at runtime; ship it with them.
-    outputFileTracingIncludes: {
-      '/api/admin/research/file': ['./content/research/**/*'],
-      '/api/admin/research/zip': ['./content/research/**/*'],
-    },
+  // The admin «البحوث» routes read content/research/ at runtime; ship it with them.
+  // (Top-level since Next 15; it lived under `experimental` before.)
+  outputFileTracingIncludes: {
+    '/api/admin/research/file': ['./content/research/**/*'],
+    '/api/admin/research/zip': ['./content/research/**/*'],
   },
   eslint: {
     // Build speed optimization for CI/Vercel; lint remains available via npm run lint

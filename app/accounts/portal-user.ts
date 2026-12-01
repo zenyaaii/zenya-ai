@@ -10,7 +10,7 @@ import type { PortalUser } from '@/components/zenya/redesign/s11'
  * dashboardUrl() in lib/portal-urls, which only runs in the browser).
  */
 export async function portalUser(): Promise<{ user: PortalUser | null; dash: string }> {
-  const h = headers()
+  const h = await headers()
   const host = h.get('x-forwarded-host') || h.get('host')
   const dash = isCompanyHost(host) ? `https://dashboard.${ROOT_DOMAIN}` : '/dashboard'
   try {

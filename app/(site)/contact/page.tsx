@@ -59,11 +59,12 @@ type Topic = 'support' | 'request' | 'sales' | 'review' | 'other'
  * Anything unrecognised falls back to support, which is what the old page did
  * by never matching it against the topic list.
  */
-export default function ContactPage({
-  searchParams,
-}: {
-  searchParams?: { topic?: string }
-}) {
+export default async function ContactPage(
+  props: {
+    searchParams?: Promise<{ topic?: string }>
+  }
+) {
+  const searchParams = await props.searchParams;
   const asked = searchParams?.topic
   const initialTopic: Topic =
     asked === 'request' || asked === 'sales' || asked === 'review' || asked === 'other'

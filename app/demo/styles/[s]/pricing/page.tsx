@@ -5,7 +5,8 @@ import { STYLES } from '@/components/zenya/redesign'
 
 export const metadata: Metadata = { title: 'الأسعار، نمط مقترح', robots: { index: false, follow: false } }
 
-export default function Page({ params }: { params: { s: string } }) {
+export default async function Page(props: { params: Promise<{ s: string }> }) {
+  const params = await props.params;
   const S = STYLES[params.s]
   if (!S) notFound()
   return <div className={dashFont.variable}><S.Pricing /></div>

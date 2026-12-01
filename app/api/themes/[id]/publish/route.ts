@@ -29,7 +29,8 @@ function admin() {
  * Requires the caller to own the theme AND have plan='pro_hosting' (or admin).
  * Returns 409 on slug collision.
  */
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const supabase = createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
@@ -183,7 +184,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
  * Unpublish — keeps the slug reserved on the theme so re-publish is free,
  * but flips is_published off so /s/[slug] 404s.
  */
-export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const supabase = createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
