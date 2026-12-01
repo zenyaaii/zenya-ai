@@ -166,7 +166,15 @@ export async function prepare(placeId: string, socialLink: string | null, who?: 
   const read = await withTimeout(readMenu(aiClient(), judged, {
     dates: owner.dates, instagram: niche === 'restaurant' && igLink ? igLink : undefined, userId: null,
   }), 100_000, 'lead_menu').catch(() => null)
-  const clear = newestMenu((read?.pages || []).filter((p) => p.clear))
+  // Every page here is the owner's own (his Google photos, his posts, his menu
+  // highlight). One the reader calls not fully clear is still his menu when
+  // most of its dishes came with a price: «لبش», 1 Dec 2026, a crisp highlight
+  // page with 33 priced dishes was dropped for one small cut-off line.
+  const usable = (p: { clear: boolean; categories: Category[] }) => {
+    const items = p.categories.flatMap((c) => c.items)
+    return p.clear || (items.length >= 3 && items.filter((i) => /\d/.test(i.price)).length >= Math.ceil(items.length * 0.6))
+  }
+  const clear = newestMenu((read?.pages || []).filter(usable))
   if (clear.length) {
     menu = mergeResults(clear.map((p) => p.categories))
     menuFrom = read!.source === 'google-owner' ? 'google-owner' : read!.source === 'instagram-highlight' ? 'instagram-highlight' : 'photo'
