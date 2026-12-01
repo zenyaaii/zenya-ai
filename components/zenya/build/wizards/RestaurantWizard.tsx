@@ -1154,7 +1154,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
               ارفع صور قائمتك الأوضح هنا تحت فنقرؤها، أو اكتب الأصناف بنفسك.
             </Notice>
           ) : flip.state === "none" ? (
-            <Notice>لم نجد قائمتك في روابطك. صوّر كل صفحة من قائمتك وارفع الصور هنا تحت، فنقرؤها ونملأ الأصناف، ثم تكمل أنت وتصحّح ما يلزم.</Notice>
+            <Notice>لم نجد أي قائمة لمطعمك في Google ولا في حساباتك على مواقع التواصل. صوّر كل صفحة من قائمتك وارفع الصور هنا تحت، فنقرؤها ونملأ الأصناف، ثم تكمل أنت وتصحّح ما يلزم.</Notice>
           ) : flip.state === "fail" ? (
             <Notice tone="bad" action={<button type="button" onClick={() => void flipMenu(flipKey(), foundPhotos.slice(0, 22))}>أعد المحاولة</button>}>
               تعذّر البحث عن قائمتك الآن. أعد المحاولة، أو ارفع صور قائمتك، أو اكتب الأصناف.

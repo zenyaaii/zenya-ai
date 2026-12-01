@@ -238,7 +238,9 @@ export async function readMenu(
   const isMenu = (j: Judged) => j.v.kind === 'menu' && !j.v.cgi && !j.v.tattoo && j.v.people !== 'women' && j.v.people !== 'faces'
   const menus = [
     ...judged.filter((j) => j.owner && isMenu(j)).sort((a, b) => date(b).localeCompare(date(a)) || b.v.quality - a.v.quality),
-    ...judged.filter((j) => !j.owner && isMenu(j)).sort((a, b) => b.v.quality - a.v.quality),
+    // Then a menu among his own posts (Instagram, Facebook). Never a visitor's
+    // photo on Google: the menu is the owner's own or none (Anas, 2026-12-01).
+    ...judged.filter((j) => !j.owner && (j.src === 'instagram' || j.src === 'facebook') && isMenu(j)).sort((a, b) => b.v.quality - a.v.quality),
   ].filter((j, i, all) => all.findIndex((x) => hamming(x.hash, j.hash) <= 8) === i)
   let pages = await readPages(ai, menus.map((pic) => ({ pic, date: date(pic) || undefined })), opts.cuisine, opts.userId)
   let source: MenuSource = !pages.length ? 'none'
