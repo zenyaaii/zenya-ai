@@ -34,8 +34,11 @@ const GRANTED = "beynoun_motion_ok"
 function askMotion() {
   const DME = (window as unknown as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent
   if (!DME?.requestPermission) return
+  // Asked once is answered: a «no» (or a failed ask) used to leave the one-time
+  // strip on every later page, over the wizard's own buttons (paid run 2026-12-01).
+  try { localStorage.setItem(SEEN, "1") } catch { /* fine */ }
   DME.requestPermission().then((r) => {
-    if (r === "granted") try { localStorage.setItem(GRANTED, "1"); localStorage.setItem(SEEN, "1") } catch { /* fine */ }
+    if (r === "granted") try { localStorage.setItem(GRANTED, "1") } catch { /* fine */ }
   }).catch(() => {})
 }
 
@@ -377,8 +380,10 @@ const CSS = `
 .rp-tab:hover{color:var(--rp-ink)}
 @media (hover:hover) and (pointer:fine) and (min-width:760px){.rp-tab{display:inline-flex}}
 @media print{.rp-x{display:none}}
-.rp-ios{position:fixed;z-index:2147482990;inset:auto 12px calc(12px + env(safe-area-inset-bottom,0px)) 12px;display:flex;align-items:center;gap:10px;background:var(--rp-bg);
+.rp-ios{position:fixed;z-index:70;inset:auto 12px calc(12px + env(safe-area-inset-bottom,0px)) 12px;display:flex;align-items:center;gap:10px;background:var(--rp-bg);
   border:1px solid var(--rp-line);border-radius:16px;padding:10px 12px;font-size:14px;box-shadow:0 12px 30px -8px rgba(0,0,0,.5)}
+/* under every window the page opens (the kind picker 80, «فهمت، أكمل التوليد» 90, the build overlay 100), and gone while one is open */
+body:has([aria-modal="true"]) .rp-ios{display:none}
 .rp-ios svg{width:22px;height:22px;stroke:var(--rp-acc);fill:none;stroke-width:1.7;flex:none}
 .rp-ios p{margin:0;flex:1;line-height:1.4}
 .rp-ios p span{color:var(--rp-mut);display:block;font-size:12.5px}

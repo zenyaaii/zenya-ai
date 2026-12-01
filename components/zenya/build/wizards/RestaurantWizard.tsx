@@ -1135,6 +1135,11 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
               {flip.from !== "captions" && flip.pages.some((x) => !x.clear && flip.picked.includes(x.url)) ? (
                 <small className="rw-ask-warn">اخترت صورة غير واضحة: راجع الأسماء والأسعار جيدًا بعد التعبئة.</small>
               ) : null}
+              {/* «نعم» waits for a page. With one page there is no «اختر الكل» bar, and
+                  an owner saw a dead button (paid run 2026-12-01): say what it waits for. */}
+              {flip.from !== "captions" && flip.pages.length && !flip.picked.length ? (
+                <small className="rw-ask-p" role="status">اضغط على الصورة لتختارها، ثم املأ القائمة منها.</small>
+              ) : null}
             </div>
           ) : flip.state === "pending" && flip.pending ? (
             <Notice action={

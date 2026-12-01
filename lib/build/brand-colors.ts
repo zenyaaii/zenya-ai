@@ -429,6 +429,9 @@ export async function brandRoles(sources: Partial<Record<BrandSource, Buffer[]>>
 /** a over b, `t` of a. */
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] * t + b[0] * (1 - t), a[1] * t + b[1] * (1 - t), a[2] * t + b[2] * (1 - t)]
 
+/** WCAG AA for text is 4.5:1. The palette aims a little over it, so a checker's rounding never fails a colour. */
+const AA = 4.6
+
 /**
  * «ج · هادئ»: a white page, ink text tinted by the brand, the primary on the
  * buttons and the chosen tab, the secondary on prices and small titles.
@@ -455,10 +458,14 @@ export function calmPalette(roles: { primary: string; secondary?: string | null 
   const [ah, , al] = toHsl(rgbOf(accent)!)
   const warm = ah >= 25 && ah <= 75
   if ((!warm && al - toHsl(rgbOf(deep)!)[2] <= 0.12) || contrast(inkOn(accent), accent) < 4.5) accent = deep
+  // A margin over 4.5, and on the cards too: the button colour is also drawn as
+  // text on the surface. «واشلي»'s #1681a0 read 4.49 under its white label and
+  // 4.32 on its cards (paid run 2026-12-01).
+  if (accent === deep) accent = readableTone(deep, '#ffffff', AA, [surface])
   const S = rgbOf(roles.secondary || '') || P
-  const secondary = readableTone(hexOf(capped(S, 0.75)), '#ffffff', 4.5, [surface])
+  const secondary = readableTone(hexOf(capped(S, 0.75)), '#ffffff', AA, [surface])
   const text = hexOf(fromHsl(h, Math.min(s, 0.22), 0.13))
-  const muted = readableTone(hexOf(fromHsl(h, Math.min(s, 0.12), 0.4)), '#ffffff', 4.6, [surface])
+  const muted = readableTone(hexOf(fromHsl(h, Math.min(s, 0.12), 0.4)), '#ffffff', AA, [surface])
   const border = hexOf(mix(rgbOf(text)!, white, 0.13))
   return { primary: accent, accent, secondary, background: '#ffffff', surface, text, muted, border }
 }

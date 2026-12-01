@@ -8,6 +8,7 @@ import { aiFailed, aiUnavailable } from '@/lib/ai-failure'
 import { logAiUsage, getUserIdSafe } from '@/lib/ai-usage'
 import { serviceInputSchema, type ServiceInput } from '@/utils/services/input'
 import type { ServiceContent } from '@/utils/services/types'
+import { placeOf } from '@/utils/place'
 import { SERVICE_MOCK_CONTENT } from '@/utils/services/mock-content'
 import { pickServicePhotos, resolveServiceNiche, unsplash } from '@/utils/services/niches'
 import { NO_REVIEWS_RULE, cleanOwnerReviews, countOf, dropRatingClaims, ratingBrief, starsOf, unlessRatingClaim } from '@/lib/owner-reviews'
@@ -64,7 +65,11 @@ export function buildPrompt(input: ServiceInput) {
   return `LOCAL SERVICE BRIEF
 Business: ${input.brand.name}
 Category: ${input.brand.category}
-City: ${input.brand.city}${input.brand.region ? `, ${input.brand.region}` : ''}
+City: ${input.brand.city}${
+    input.brand.region
+      ? `\nDistrict: ${input.brand.region} (inside ${input.brand.city}, not a second place)\nWrite the place as: ${placeOf(input.brand.city, input.brand.region)}`
+      : ''
+  }
 Owner: ${input.brand.owner_name || 'N/A'}
 Years in business: ${input.brand.years_in_business || 'N/A'}
 
@@ -194,12 +199,14 @@ Requirements:
 - trust_bar: 0-4 items. Each one restates a fact the brief gives (a listed licence or guarantee, a service offered, the city, the years in business). Write fewer items rather than invent one. Return [] when the brief gives nothing to restate.
 - proof.items: 0-3 items, each restating a differentiator the brief gives. Return [] when the brief lists none.
 - process.steps: exactly 3 items describing how a customer books and gets the job done, with no promises of time, price or guarantee.
+- Never mention branches, delivery or pickup unless the brief gives them, in any field («زرنا في أحد فروعنا» was written for a laundry with one shop).
 - before_after.highlights: 0-3 items, only restating results the brief describes. Return [] when it describes none.
 - offer.points: 0-3 items, only restating the promo offer or guarantees the brief gives. Return [] when it gives none.
 - offer.badge: only when the brief gives a promo offer; otherwise empty string.
 ${NO_REVIEWS_RULE}
 - faq: 5-7 items. Answers use only what the brief says. Where it says nothing, the answer tells the reader to contact the business directly.
-- areas heading and offer heading should feel useful, not generic`
+- areas heading and offer heading should feel useful, not generic
+- The district is inside the city: one place, not two. Name the place as the brief writes it («Write the place as»), or the city alone. Never join the city and the district with «و».`
 }
 
 // Used when the AI leaves the steps out. Nothing here is a fact about a business.
@@ -305,7 +312,7 @@ export function mergeIntoContent(input: ServiceInput, ai: any): ServiceContent {
       : []
 
   const neutralEyebrow = `${input.brand.category} · ${input.brand.city}`
-  const neutralSubheadline = `${input.brand.name} يقدّم ${input.brand.category} في ${input.brand.city}${input.brand.region ? `، ${input.brand.region}` : ''}.`
+  const neutralSubheadline = `${input.brand.name} يقدّم ${input.brand.category} في ${placeOf(input.brand.city, input.brand.region)}.`
   const promo = input.social_proof.promo_offer
   const offerPoints =
     Array.isArray(ai?.offer?.points) && ai.offer.points.length > 0
@@ -420,7 +427,7 @@ export function mergeIntoContent(input: ServiceInput, ai: any): ServiceContent {
       title: String(ai?.seo?.title || `${input.brand.name} · ${input.brand.category} · ${input.brand.city}`),
       description: String(
         ai?.seo?.description ||
-          `${input.brand.name} يقدّم ${input.brand.category} في ${input.brand.city}${input.brand.region ? `، ${input.brand.region}` : ''}.`
+          `${input.brand.name} يقدّم ${input.brand.category} في ${placeOf(input.brand.city, input.brand.region)}.`
       )
     },
     links: {

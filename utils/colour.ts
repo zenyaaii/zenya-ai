@@ -72,7 +72,9 @@ export function readableTone(colour: string, ground: string, min = 4.5, also: st
   const [h, s, l0] = toHsl(c)
   const down = luminance(asRgb(ground)) > 0.18
   for (let l = l0; down ? l >= 0 : l <= 1; l += down ? -0.01 : 0.01) {
-    const x = fromHsl(h, s, l)
+    // judged as the hex it is drawn in: the unrounded tone passed 4.5 and its
+    // hex did not («واشلي»'s button #1681a0 read 4.49, paid run 2026-12-01)
+    const x = rgbOf(hexOf(fromHsl(h, s, l)))!
     if (ok(x)) return hexOf(x)
   }
   return down ? '#141414' : '#ffffff'

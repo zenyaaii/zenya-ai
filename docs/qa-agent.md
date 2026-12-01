@@ -163,7 +163,9 @@ Two scripts do what the agent never does: they paste a real business's links
 into a live wizard, answer every step, press the final button and open the
 site that comes out. Each run spends money, so run them only when a person has
 said the spend is fine (Anas, 2026-11-29). The first run is reported in
-`content/research/1-reports/2026-11-29-paid-wizard-run.md`.
+`content/research/1-reports/2026-11-29-paid-wizard-run.md`, the re-run after
+the build fixes (same businesses, before and after) in
+`content/research/1-reports/2026-12-01-paid-rerun.md`.
 
 ```bash
 # one wizard, end to end; --rehearse stops at the final button (nothing is saved)
@@ -175,6 +177,12 @@ npm run qa:pages -- --url https://beynoun.com/preview/restaurant/<id> --storage 
 
 - `--wizard` is one of new-restaurant, new-barber, new-gym, new-beauty, new-car,
   new-photo, new-services. Wellness has no way in (trap 11).
+- `--first-link <url>` pastes that link first (a `maps.google.com/?cid=` link,
+  say) and the `--maps` one after it. `--service "<name>"` is the one service a
+  «خدمة أخرى» owner types: its links give no services, and the build button
+  wants one.
+- On an iPhone the shake-to-report strip used to cover «فهمت، أكمل التوليد»;
+  the run presses «لاحقًا» when it shows (fixed in `ShakeReport` 2026-12-01).
 - It types only what a customer must: a required field still empty after the
   link read gets a fixed, recognisable answer (`TYPED` in the script: phone
   +447700900123, email qa-wizard@beynoun.com, a one-line story). Anything else
@@ -189,10 +197,15 @@ npm run qa:pages -- --url https://beynoun.com/preview/restaurant/<id> --storage 
   call with its status and time.
 - Cost of one run, 2026-11-29: a Google link read is two Place Details
   (Enterprise + Atmosphere, $0.025 each) and up to ten photos ($0.007 each),
-  about $0.12 at list price; an Instagram read is $0.0023 on Apify. The
-  restaurant also reads the Maps «Menu» tab on Apify ($1.80 per 1,000 photos,
-  up to 40) and spends Sonnet reading each page. Short share links
-  (maps.app.goo.gl) are followed; `maps.google.com/?cid=` links are not read.
+  about $0.12 at list price; an Instagram read is $0.0023 on Apify. Short share
+  links (maps.app.goo.gl) are followed, and since PR #110 so are
+  `maps.google.com/?cid=` links.
+- Cost of one run, 2026-12-01 (after PR #110): the restaurant no longer reads
+  the Maps «Menu» tab. It looks for menu pages among the owner's own Google
+  photos (Apify, $0.0001 to $0.02), then the Instagram menu highlight (about
+  $0.013), and Sonnet reads at most a few pages: about $0.06 to $0.11 of AI. A
+  restaurant site costs about $0.24 in all, a «خدمة أخرى» site about $0.18, a
+  niche site about $0.12.
 
 ## What it does not do
 
