@@ -10,6 +10,8 @@ import { logAiUsage, getUserIdSafe } from '@/lib/ai-usage'
 import { restaurantInputSchema, type RestaurantInput } from '@/utils/restaurant/input'
 import type { RestaurantContent } from '@/utils/restaurant/types'
 import { RESTAURANT_MOCK_CONTENT } from '@/utils/restaurant/mock-content'
+import { waHref } from '@/lib/site-switches'
+import { dropRepeats } from '@/lib/menu-match'
 import { NO_REVIEWS_RULE, cleanOwnerReviews, countOf, ratingBrief, starsOf, unlessRatingClaim } from '@/lib/owner-reviews'
 
 
@@ -61,7 +63,7 @@ export function parseJsonSafe(raw: string): any {
 }
 
 export function buildPrompt(input: RestaurantInput) {
-  const menuText = input.menu.categories
+  const menuText = dropRepeats(input.menu.categories)
     .map(
       (cat) =>
         `${cat.name}${cat.description ? ` — ${cat.description}` : ''}\n` +
@@ -218,7 +220,8 @@ export function mergeIntoContent(input: RestaurantInput, ai: any): RestaurantCon
     }
   }
 
-  const menuCategories = input.menu.categories.map((cat, ci) => ({
+  // A dish read twice at one price is shown once (lib/menu-match dropRepeats).
+  const menuCategories = dropRepeats(input.menu.categories).map((cat, ci) => ({
     id: `cat-${ci}-${cat.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30)}`,
     name: cat.name,
     description: cat.description,
@@ -412,15 +415,27 @@ export function mergeIntoContent(input: RestaurantInput, ai: any): RestaurantCon
       ),
       description: String(ai?.seo?.description || `${input.brand.name} — ${input.brand.cuisine} في ${place}.`)
     },
-    // Editor fields — start with everything visible + empty social links.
-    // The editor populates these later; the renderer treats them as
-    // optional and defaults to "all visible".
+    // Editor fields — start with everything visible. The owner's own
+    // WhatsApp and Instagram are in from the start (paid re-run 2026-12-01:
+    // all 11 live restaurants had none, so a guest could only call); the
+    // rest he adds in the editor.
     hidden_sections: [],
-    social_links: {},
+    social_links: socialOf(input),
     links: { reviews_url: input.social_proof?.reviews_url || undefined },
   }
 
   return content
+}
+
+/** His WhatsApp when it is a number WhatsApp can open, and his Instagram as a link. */
+function socialOf(input: RestaurantInput): NonNullable<RestaurantContent['social_links']> {
+  const out: NonNullable<RestaurantContent['social_links']> = {}
+  const wa = String(input.location.whatsapp || '').trim()
+  if (wa && waHref(wa)) out.whatsapp = wa
+  const ig = String(input.links?.instagram || '').trim()
+  const handle = ig.match(/instagram\.com\/([A-Za-z0-9._]{2,30})/i)?.[1] || (/^@?[A-Za-z0-9._]{2,30}$/.test(ig) ? ig.replace(/^@/, '') : '')
+  if (handle && !/^(p|reel|reels|stories|explore)$/i.test(handle)) out.instagram = `https://www.instagram.com/${handle}/`
+  return out
 }
 
 export function buildFallbackContent(input: RestaurantInput): RestaurantContent {

@@ -44,6 +44,20 @@ export function mobileOf(p?: string | null): string {
 }
 
 /**
+ * What Google calls the place, as the line a wizard asks the owner for: the
+ * restaurant's «المطبخ» («مطعم لبناني», «مقهى»), the first service of «خدمة
+ * أخرى» («مغسلة ملابس»). The paid re-run of 2026-12-01 left both empty though
+ * Google had said it. Arabic only, and never a bare «مطعم» or «متجر», which
+ * says nothing: then the owner writes his own.
+ */
+export function kindOf(type?: string | null): string {
+  const t = String(type || '').replace(/\s+/g, ' ').trim()
+  if (!/[؀-ۿ]/.test(t) || /[A-Za-z]/.test(t)) return ''
+  if (/^(?:مطعم|متجر|محل|مكان|شركة|مؤسسة|خدمة|خدمات|نشاط تجاري)$/.test(t)) return ''
+  return t.slice(0, 60)
+}
+
+/**
  * A number inside an Arabic line, isolated left to right. Without it the
  * line shows «+966 9200 10141» as «10141 9200 966+».
  */

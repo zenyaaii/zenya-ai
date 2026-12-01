@@ -4,10 +4,12 @@
  * The candidate about page. See page.tsx for why this route exists and which
  * live surface it restyles.
  *
- * THE COPY IS THE LIVE COPY. Every Arabic and English sentence here is the
- * sentence app/(main)/about/page.tsx already ships, moved without a word
- * changed. The em-dashes in it are inherited and left alone; nothing this
- * file authors introduces one.
+ * THE COPY IS THE LIVE COPY. Every Arabic sentence here is the sentence
+ * app/(main)/about/page.tsx already shipped, moved without a word changed,
+ * with two exceptions Anas agreed to on 2026-12-01: the template count reads
+ * as the templates page does (three ready, the rest «قريبًا»), and the
+ * English copy of the page that closed it is gone. The em-dashes in it are
+ * inherited and left alone; nothing this file authors introduces one.
  *
  * WHAT MOVED, AND WHY. The live page ends with its call to action: measured
  * at 390 the first one sits 2362px down, which is nearly three viewports and
@@ -41,8 +43,9 @@ const plex = { className: "" }
  *  list that reports no state. */
 const PILLARS = [
   {
-    title: "ثمانية قوالب لكل نشاط",
-    desc: "مطعم، لوك بوك أزياء، صفحة هبوط لتطبيق، قصة علامة تجارية، مركز عافية، خدمات، متجر بمنتجات متعددة، ومتجر بمنتج واحد. قالب لكل نوع نشاط — لا قالب واحد يحاول أن يناسب الجميع.",
+    // The count as the templates page gives it (Anas, 2026-12-01): three ready, the rest «قريبًا».
+    title: "قالب لكل نشاط",
+    desc: "ثلاثة قوالب جاهزة اليوم: مطعم، وخدمات، ومركز عافية. والباقي قريبًا: لوك بوك أزياء، وصفحة هبوط لتطبيق، وقصة علامة تجارية، ومتجر بمنتجات متعددة، ومتجر بمنتج واحد. قالب لكل نوع نشاط — لا قالب واحد يحاول أن يناسب الجميع.",
   },
   {
     title: "من الفكرة إلى موقع خلال دقائق",
@@ -124,7 +127,7 @@ export default function AboutView() {
           </p>
           <div className="zx-acts">
             <SlideButton href="/login?mode=signup">ابدأ الإنشاء مجانًا</SlideButton>
-            <Link href="/templates" className="zx-act-2">شاهد القوالب الثمانية</Link>
+            <Link href="/templates" className="zx-act-2">شاهد القوالب</Link>
           </div>
         </section>
 
@@ -138,9 +141,9 @@ export default function AboutView() {
             الاصطناعي، وبسعر في متناول أي نشاط.
           </p>
           <p className="zx-p">
-            اليوم، لم نعد نصنع قالبًا واحدًا. صرنا نصنع <strong>ثمانية قوالب</strong> — واحدًا لكل
-            نوع نشاط تجاري — كلٌّ منها مبنيّ حول ما يحتاجه ذلك النشاط فعلًا لتحويل الزائر إلى
-            عميل. تكتب نبذة، وتكتب بينون الباقي.
+            اليوم، لم نعد نصنع قالبًا واحدًا. صرنا نصنع <strong>قالبًا لكل نوع نشاط تجاري</strong>:
+            ثلاثة جاهزة اليوم، والباقي قريبًا. كلٌّ منها مبنيّ حول ما يحتاجه ذلك النشاط فعلًا
+            لتحويل الزائر إلى عميل. تكتب نبذة، وتكتب بينون الباقي.
           </p>
         </section>
 
@@ -188,46 +191,15 @@ export default function AboutView() {
           </div>
         </section>
 
-        {/* 6. THE ENGLISH MIRROR. Crawlable LTR content the live page earns
-            traffic with, so it stays. Quieter, and opened by a hairline. */}
-        <section className="zx-mirror" dir="ltr" data-reveal>
-            <p className={"zx-eyebrow " + plex.className}>
-              <span className="zx-eyebrow-dot" aria-hidden />
-              About Beynoun (English)
-            </p>
-            <h2>We turn your idea into a professional website.</h2>
-            <p>
-              Beynoun is the <strong>first Muslim company</strong> to build websites — a
-              website builder made for the Arab market. We believe every business — no matter how
-              small — deserves a site that looks professional and earns customer trust, without
-              paying thousands to an agency or waiting weeks. You write a short brief; Beynoun
-              writes the copy, picks the design, and lays out the sections.
-            </p>
-            <p>
-              Instead of one generic template, Beynoun ships <strong>eight templates</strong> — one
-              per business type: restaurant, fashion lookbook, app landing page, brand story,
-              wellness center, services, multi-product store, and single-product storefront. Each
-              is built around what that business actually needs to convert visitors into
-              customers. Content is Arabic-first and right-to-left by design, and every site is
-              hosted in the EU with automatic SSL and full GDPR compliance.
-            </p>
-            <p>
-              Beynoun is the first Muslim company dedicated to building websites. It is operated
-              by <strong>{COMPANY.LEGAL_NAME}</strong>, a Dutch sole proprietorship registered
-              with the Netherlands Chamber of Commerce (KvK no.{" "}
-              <bdi dir="ltr">{COMPANY.KVK_NUMBER}</bdi>).
-            </p>
-            {/* The live mirror ends with these two, and an earlier draft of
-                this page dropped them along with the Arabic call to action it
-                had moved into the hero. Dropping a section is an edit, not a
-                restyle, so they are back. The label is the one the Arabic
-                half uses, translated as the live page translates it, which is
-                the skill's one-label-per-intent rule rather than a second
-                intent. */}
-            <div className="zx-acts zx-acts-en">
-              <SlideButton href="/login?mode=signup">Start building free</SlideButton>
-              <Link href="/pricing" className="zx-act-2">See pricing</Link>
-            </div>
+        {/* 6. THE CLOSE. The English copy of this page stood here; English is
+            off across the site and every sentence of it is already above in
+            Arabic, so it went (Anas, 2026-12-01). Its two buttons stay, in
+            Arabic, so the page still ends on a way forward. */}
+        <section className="zx-mirror" data-reveal>
+          <div className="zx-acts">
+            <SlideButton href="/login?mode=signup">ابدأ الإنشاء مجانًا</SlideButton>
+            <Link href="/pricing" className="zx-act-2">شاهد الأسعار</Link>
+          </div>
         </section>
 
       </div>

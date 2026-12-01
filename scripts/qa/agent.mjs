@@ -585,9 +585,24 @@ async function auditSite(browser, site, mode) {
   const res = judge(site, ref, visits, mode, google)
   // internal links: every same-site address must open
   const req = await browser.newContext().then((c) => c.request)
-  for (const u of site._internal || []) {
-    try { const r = await req.get(u, { timeout: 20000, maxRedirects: 5 }); if (r.status() >= 400) res.findings.push({ gate: 5, severity: 'high', title: `رابط داخلي لا يفتح (${r.status()})`, detail: u }) } catch (e) { res.findings.push({ gate: 5, severity: 'medium', title: 'رابط داخلي لم يرد', detail: u }) }
+  // A bot wall answers 401/403/429 to a request that is not a browser: Zyda's
+  // sites do, to every address, their own home page included (2026-12-01).
+  // Such a link is opened as a visitor would before it is called dead.
+  let asVisitor = null
+  const openAsPage = async (u) => {
+    asVisitor ||= await newContext(browser, 1440)
+    const p = await asVisitor.newPage()
+    try { const r = await p.goto(u, { waitUntil: 'domcontentloaded', timeout: 30000 }); return r ? r.status() : 0 } catch { return 0 } finally { await p.close() }
   }
+  for (const u of site._internal || []) {
+    try {
+      const r = await req.get(u, { timeout: 20000, maxRedirects: 5 })
+      let st = r.status()
+      if ([401, 403, 429].includes(st)) st = (await openAsPage(u)) || st
+      if (st >= 400) res.findings.push({ gate: 5, severity: 'high', title: `رابط داخلي لا يفتح (${st})`, detail: u })
+    } catch (e) { res.findings.push({ gate: 5, severity: 'medium', title: 'رابط داخلي لم يرد', detail: u }) }
+  }
+  if (asVisitor) await asVisitor.close()
   return {
     id: site.id, url: site.url, mode, template: ref?.template || props?.businessType || null, niche: ref?.niche || null, name: ref?.name || site.id,
     paletteSource: ref?.palette?.source || null, stockMatch: ref?.palette?.stockMatch || null, palette: ref?.palette?.colors || null,

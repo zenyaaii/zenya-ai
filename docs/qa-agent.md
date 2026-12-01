@@ -136,6 +136,11 @@ up to twelve examples; the penalty grows with distinct offenders and is capped.
     restaurant site's phone menu found no «القائمة» and reported the page as
     unreachable. The walker waits 1.2 s, and falls back to a button's text when
     its accessible name differs.
+16. **A bot wall is not a dead link.** Zyda's sites answer 403 to any request
+    that is not a browser, their own home page included, so the first run
+    against them listed every internal link as broken. A link that gets 401,
+    403 or 429 is opened as a page, the way a visitor opens it, before it is
+    reported.
 
 Checks that only a person had caught before they were added: a word broken
 across two lines inside a button («اح / جز» when a long shop name squeezes the
