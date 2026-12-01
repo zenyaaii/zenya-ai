@@ -40,6 +40,8 @@ const ENGLISH_TO_ARABIC = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Don't advertise the framework in every response (scanners mark it down).
+  poweredByHeader: false,
   experimental: {
     // The admin «البحوث» routes read content/research/ at runtime; ship it with them.
     outputFileTracingIncludes: {
@@ -94,7 +96,10 @@ const nextConfig = {
         headers: [
           {
             key: 'Content-Security-Policy',
-            value: "frame-ancestors 'self' https://admin.shopify.com https://*.myshopify.com https://*.spin.dev;"
+            // frame-ancestors: only Shopify Admin may embed us. base-uri / object-src
+            // close two classic injection paths (a planted <base> tag, Flash/plugin
+            // objects) without touching any script or style the pages load.
+            value: "frame-ancestors 'self' https://admin.shopify.com https://*.myshopify.com https://*.spin.dev; base-uri 'self'; object-src 'none';"
           },
           // Force HTTPS for 2 years incl. subdomains — kills SSL-strip / downgrade.
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },

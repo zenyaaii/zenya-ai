@@ -592,7 +592,7 @@ export async function middleware(request: NextRequest) {
     response.headers.delete('X-Frame-Options')
     response.headers.set(
       'Content-Security-Policy',
-      "frame-ancestors 'self' https://admin.shopify.com https://*.myshopify.com https://*.spin.dev;"
+      "frame-ancestors 'self' https://admin.shopify.com https://*.myshopify.com https://*.spin.dev; base-uri 'self'; object-src 'none';"
     )
     return response
   }
