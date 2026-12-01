@@ -158,10 +158,6 @@ export default function LegalShell({
             <span className="zl-stamp-dot" aria-hidden />
             آخر تحديث: <b><bdi dir="ltr">{COMPANY.LAST_UPDATED}</bdi></b>
           </p>
-          <p className="zl-lede">
-            هذه نسخة تصميم مُقترحة. النص هو نص الصفحة الحيّة كما هو، بندًا ببند؛ ما تغيّر هو
-            شكله وحده.
-          </p>
         </section>
 
         {/* THE SWITCHER SITS ABOVE THE DOCUMENT AT EVERY WIDTH. Putting it in
@@ -208,10 +204,6 @@ export default function LegalShell({
           </aside>
         </div>
 
-        <p className="zl-foot-note">
-          صفحة تصميم مُقترحة لـ <Link href={doc.real} className="zl-link"><bdi dir="ltr">{doc.real}</bdi></Link>.
-          لا شيء هنا يُرسل أو يُحفظ، والصفحة الحيّة هي المرجع القانوني.
-        </p>
       </div>
 
     </main>

@@ -131,6 +131,8 @@ const OLD_RESPONSE = 'استجابة في نفس اليوم لمعظم مناط�
 
 /** Where his colours were read, in the words of the colour step. */
 const OWN_FROM: Record<string, string> = { social: 'من منشوراتك', logo: 'من شعارك', place: 'من صور نشاطك', menu: 'من قائمة أسعارك' }
+/** The ready looks in the owner's words: the paid re-run of 2026-12-01 showed «Cobalt» and its English line. */
+const LOOKS_AR = SERVICE_PRESETS.map((p) => ({ ...p, name: p.ar.name, vibe: p.ar.vibe, description: p.ar.description }))
 
 function newId() {
   return Math.random().toString(36).slice(2, 9)
@@ -729,7 +731,7 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
     ? 'رقم الهاتف ليس جوالًا، فلا يصله واتساب. اكتب رقم جوالك بمفتاح الدولة.' : ''
   const looks = [
     ...(form.own_colors ? [{ id: 'own', name: 'ألوان نشاطك', description: OWN_FROM[form.own_from] ? `أخذناها ${OWN_FROM[form.own_from]}: صفحة بيضاء، ولونك على الأزرار.` : 'صفحة بيضاء، ولونك على الأزرار.', colors: form.own_colors }] : []),
-    ...SERVICE_PRESETS,
+    ...LOOKS_AR,
   ]
 
   const steps: WizardStep[] = [
@@ -1047,7 +1049,7 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
               { label: 'الخدمات', value: validServices.length },
               { label: 'التقييمات', value: validReviews.length },
               { label: 'الصور', value: (heroSite ? 1 : 0) + galleryUrls.length },
-              { label: 'الألوان', value: ownColors ? 'ألوان نشاطك' : SERVICE_PRESETS.find((p) => p.id === form.style_preset)?.name ?? '—' },
+              { label: 'الألوان', value: ownColors ? 'ألوان نشاطك' : LOOKS_AR.find((p) => p.id === form.style_preset)?.name ?? '—' },
             ]}
             recap={[
               { label: 'اسم النشاط', value: [form.brand_name, form.brand_latin].filter(Boolean).join(' · ') },

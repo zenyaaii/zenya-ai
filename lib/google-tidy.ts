@@ -91,14 +91,17 @@ export function cleanCity(c: string | undefined): string {
 
 export type ReviewIn = { name: string; rating: number; text: string; when?: string; at?: string }
 
-/** Account handles read as nobody: "ldossary", "lolo", "abosalem", "user_123". */
+/** Account handles read as nobody: "ldossary lolo", "abosalem", "user_123". */
 export function isHandle(name: string): boolean {
   const n = squash(name)
   if (!n || hasAr(n)) return false
   if (/[\d_@]/.test(n)) return true
   // Words that each start with a capital are a person ("Hanan", "Ahmed M.").
   if (n.split(' ').every((w) => /^[A-Z][A-Za-z'’-]*\.?$/.test(w))) return false
-  // One lower-case word, or a dotted login ("mohd.ali"): a handle.
+  // No capital at all is a login, in one word or more: the paid re-run of
+  // 2026-12-01 showed "ldossary lolo" as a person, because it has a space.
+  if (!/[A-Z]/.test(n)) return true
+  // One word that is not a name, or a dotted login ("Mohd.ali"): a handle.
   return !/\s/.test(n)
 }
 
