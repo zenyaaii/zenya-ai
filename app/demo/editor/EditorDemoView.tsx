@@ -33,6 +33,7 @@ import { STUDIO_EDITOR_CONFIG } from '@/utils/studio/editor-config'
 import { BRAND_EDITOR_CONFIG } from '@/utils/studio/brand-editor-config'
 import { BRAND_LOOKS } from '@/utils/studio/brand-looks'
 import { BRAND_SAMPLE_INPUT, buildBrandContent } from '@/utils/studio/brand'
+import { PRESS_BUILT } from '@/utils/studio/press-built'
 import { WELLNESS_EDITOR_CONFIG } from '@/utils/wellness/editor-config'
 import { ATLAS_MOCK_CONTENT } from '@/utils/atlas/mock-content'
 import { LOOKBOOK_MOCK_CONTENT } from '@/utils/lookbook/mock-content'
@@ -81,7 +82,8 @@ function memoryStore(contentKey: string, content: unknown, type: DemoType): Edit
     load: async () => {
       // The wizard's demo leaves the site it built here; open that one, once.
       if (first && (NICHE_DEMO.includes(type) || type === 'brand') && typeof window !== 'undefined' && new URLSearchParams(location.search).get('built')) {
-        try { const s = sessionStorage.getItem(DEMO_BUILT_KEY); if (s) saved = JSON.parse(s) } catch { /* keep the sample */ }
+        if (type === 'brand' && new URLSearchParams(location.search).get('built') === 'press') saved = { business_type: 'studio', color_overrides: PRESS_BUILT.colors, studio: structuredClone(PRESS_BUILT.studio) }
+        else try { const s = sessionStorage.getItem(DEMO_BUILT_KEY); if (s) saved = JSON.parse(s) } catch { /* keep the sample */ }
       }
       first = false
       return structuredClone(saved)

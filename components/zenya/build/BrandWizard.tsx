@@ -32,7 +32,7 @@ import { BRAND_LOOKS, type BrandLook } from '@/utils/studio/brand-looks'
 const nid = () => Math.random().toString(36).slice(2, 9)
 
 type Item = { id: string; title: string; text: string; photo: string }
-type Product = { id: string; name: string; text: string; size: string; price: string; photo: string }
+type Product = { id: string; name: string; text: string; size: string; price: string; photo: string; category?: string; latin?: string }
 type Person = { id: string; name: string; role: string; photo: string }
 type Rev = { id: string; name: string; text: string; from: string }
 type Press = { id: string; name: string; url: string }
@@ -40,7 +40,7 @@ type Mile = { id: string; year: string; text: string }
 
 type Form = {
   website: string; instagram: string; tiktok: string; facebook: string; pdf: string
-  name: string; kind: string; tagline: string; intro: string; city: string; logo: string
+  name: string; kind: string; tagline: string; intro: string; city: string; since: string; logo: string
   phone: string; whatsapp: string; email: string; address: string; store: string
   buy: '' | 'whatsapp' | 'call' | 'store' | 'email' | 'instagram'
   heading: string; story: string; quote: string; signature: string; role: string
@@ -48,12 +48,12 @@ type Form = {
   products: Product[]; products_note: string
   hero: string; story_photo: string; noGallery: string[]; uploads: string[]; hidden: string[]
   reviews: Rev[]; press: Press[]; timeline: Mile[]; team: Person[]
-  look: string; design: 'tropic' | 'shelf'; checked: boolean; scrape_issue: string
+  look: string; design: 'tropic' | 'shelf' | 'pulse'; checked: boolean; scrape_issue: string
 }
 
 const empty = (): Form => ({
   website: '', instagram: '', tiktok: '', facebook: '', pdf: '',
-  name: '', kind: '', tagline: '', intro: '', city: '', logo: '',
+  name: '', kind: '', tagline: '', intro: '', city: '', since: '', logo: '',
   phone: '', whatsapp: '', email: '', address: '', store: '', buy: '',
   heading: '', story: '', quote: '', signature: '', role: '',
   values: [], steps: [], benefits: [],
@@ -67,6 +67,7 @@ const empty = (): Form => ({
 const DESIGNS: { id: Form['design']; name: string; note: string }[] = [
   { id: 'tropic', name: 'موسم', note: 'صورة واجهة تملأ الشاشة وخط عريض. أجمل إن كانت عندك صور كثيرة.' },
   { id: 'shelf', name: 'رفّ', note: 'منتجاتك وأحجامها في الأعلى. أوضح للتجار، وجميل حتى بصور قليلة.' },
+  { id: 'pulse', name: 'نبض', note: 'منتجاتك تمرّ في الواجهة وأقسامك تتحرك مع التمرير. الأجمل إن كانت منتجاتك كثيرة ولها أقسام.' },
 ]
 
 const item = (title = '', text = ''): Item => ({ id: nid(), title, text, photo: '' })
@@ -92,6 +93,10 @@ function Pick({ photos, value, onChange, onUpload, demo, none = 'بدون صور
     </div>
   )
 }
+
+/** Arabic counting: «منتج واحد», «منتجان», «5 منتجات», «13 منتجًا». */
+const count = (n: number, one: string, two: string, few: string, many: string) =>
+  n === 1 ? `${one} واحد${one.endsWith('ة') ? 'ة' : ''}` : n === 2 ? two : `${n.toLocaleString('ar')} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`
 
 export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; onBack?: () => void }) {
   const router = useRouter()
@@ -158,11 +163,11 @@ export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; 
       const a = j.answers || {}
       const S = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
       const list = (v: unknown) => (Array.isArray(v) ? v : []).filter((x) => x && S(x.title)).map((x) => item(S(x.title), S(x.text)))
-      const prods = (Array.isArray(a.products) ? a.products : []).filter((x: any) => x && S(x.name)).map((x: any) => ({ id: nid(), name: S(x.name), text: S(x.text), size: S(x.size).slice(0, 40), price: S(x.price).slice(0, 40), photo: S(x.photo) }))
+      const prods = (Array.isArray(a.products) ? a.products : []).filter((x: any) => x && S(x.name)).map((x: any) => ({ id: nid(), name: S(x.name), text: S(x.text), size: S(x.size).slice(0, 40), price: S(x.price).slice(0, 40), photo: S(x.photo), category: S(x.category).slice(0, 40), latin: S(x.latin).slice(0, 80) }))
       const socials = j.socials || {}
       setF((p) => ({
         ...p,
-        name: p.name || S(a.name).slice(0, 60), kind: p.kind || S(a.kind).slice(0, 60), tagline: p.tagline || S(a.tagline).slice(0, 140), intro: p.intro || S(a.intro).slice(0, 400), city: p.city || S(a.city).slice(0, 80),
+        name: p.name || S(a.name).slice(0, 60), kind: p.kind || S(a.kind).slice(0, 60), tagline: p.tagline || S(a.tagline).slice(0, 140), intro: p.intro || S(a.intro).slice(0, 400), city: p.city || S(a.city).slice(0, 80), since: p.since || (/^(1[89]|20)\d{2}$/.test(S(a.since)) ? S(a.since) : ''),
         logo: p.logo || j.logo || '',
         phone: p.phone || S(a.contact?.phone), whatsapp: p.whatsapp || S(a.contact?.whatsapp), email: p.email || S(a.contact?.email), address: p.address || S(a.contact?.address),
         instagram: p.instagram || socials.instagram || '', tiktok: p.tiktok || socials.tiktok || '', facebook: p.facebook || socials.facebook || '',
@@ -175,7 +180,8 @@ export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; 
         benefits: p.benefits.length ? p.benefits : list(a.benefits),
         // When the reader matched no picture to any product (one catalogue shot), that shot goes on each; never a wrong picture beside matched ones.
         products: (p.products.some((x) => x.name.trim()) ? p.products : prods.length ? prods : p.products)
-          .map((x: Product) => (x.photo || !j.product_images?.[0] || prods.some((q: Product) => q.photo) ? x : { ...x, photo: j.product_images[0] })),
+          // Only for a brand of one to three products: on a catalogue of 24 the same shot on every card reads as a mistake.
+          .map((x: Product) => (x.photo || !j.product_images?.[0] || prods.length > 3 || prods.some((q: Product) => q.photo) ? x : { ...x, photo: j.product_images[0] })),
         products_note: p.products_note || S(a.products_note),
         hero: p.hero || j.hero || '',
         checked: false,
@@ -184,8 +190,8 @@ export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; 
       setOthers(Array.isArray(j.other_images) ? j.other_images : [])
       setFound([...(j.images || []), ...ig].filter((u: string, i: number, all: string[]) => all.indexOf(u) === i))
       const got = [
-        S(a.name) && 'الاسم', S(a.tagline) && 'جملتك', a.story?.paragraphs?.length && 'قصتك', prods.length && `${prods.length.toLocaleString('ar')} منتجات`,
-        a.benefits?.length && 'الفوائد', a.steps?.length && 'طريقة الصنع', (a.contact?.phone || a.contact?.email) && 'التواصل', j.images?.length && `${j.images.length.toLocaleString('ar')} صور`,
+        S(a.name) && 'الاسم', S(a.tagline) && 'جملتك', a.story?.paragraphs?.length && 'قصتك', prods.length && count(prods.length, 'منتج', 'منتجان', 'منتجات', 'منتجًا'),
+        a.benefits?.length && 'الفوائد', a.steps?.length && 'طريقة الصنع', (a.contact?.phone || a.contact?.email) && 'التواصل', j.images?.length && count(j.images.length, 'صورة', 'صورتان', 'صور', 'صورة'),
       ].filter(Boolean)
       setRead('ok')
       setReadMsg(`قرأنا ${[f.website.trim() && 'موقعك', j.pdf && (j.pdf_from_site ? 'الكتالوج الذي وجدناه في موقعك' : 'الكتالوج'), ig.length && 'إنستغرام'].filter(Boolean).join(' و')}، وملأنا: ${got.join('، ')}. كل شيء قابل للتعديل.`)
@@ -224,8 +230,9 @@ export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; 
   const look = looks.find((l) => l.id === f.look) || looks[0]
 
   const channels = [
-    f.whatsapp.trim() && { id: 'whatsapp', label: 'رسالة واتساب' }, f.phone.trim() && { id: 'call', label: 'اتصال' },
-    f.store.trim() && { id: 'store', label: 'متجري الإلكتروني' }, f.email.trim() && { id: 'email', label: 'البريد' }, f.instagram.trim() && { id: 'instagram', label: 'رسالة إنستغرام' },
+    // A brand that already sells online sends people to its store before a phone call.
+    f.whatsapp.trim() && { id: 'whatsapp', label: 'رسالة واتساب' }, f.store.trim() && { id: 'store', label: 'متجري الإلكتروني' },
+    f.phone.trim() && { id: 'call', label: 'اتصال' }, f.email.trim() && { id: 'email', label: 'البريد' }, f.instagram.trim() && { id: 'instagram', label: 'رسالة إنستغرام' },
   ].filter(Boolean) as { id: string; label: string }[]
   const buyNow = (channels.some((c) => c.id === f.buy) ? f.buy : channels[0]?.id || '') as Form['buy']
   const contactOk = !!(f.phone.trim() || f.whatsapp.trim() || f.email.trim() || f.store.trim() || f.instagram.trim())
@@ -241,10 +248,10 @@ export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; 
     const onProducts = new Set(f.products.map((p) => p.photo).filter(Boolean))
     const gallery = photos.filter((u) => u !== f.hero && u !== f.story_photo && !f.noGallery.includes(u) && !onProducts.has(u)).slice(0, 16)
     return {
-      name: f.name.trim(), kind: T(f.kind), tagline: T(f.tagline), intro: T(f.intro), city: T(f.city),
+      name: f.name.trim(), kind: T(f.kind), tagline: T(f.tagline), intro: T(f.intro), city: T(f.city), since: T(f.since || ''),
       story: { heading: T(f.heading), paragraphs: paras(f.story), quote: T(f.quote), signature: T(f.signature), role: T(f.role) },
       values: items(f.values), steps: items(f.steps), benefits: items(f.benefits),
-      products: f.products.filter((p) => p.name.trim()).map((p) => ({ name: p.name.trim(), text: T(p.text), size: T(p.size), price: T(p.price), photo: T(p.photo) })),
+      products: f.products.filter((p) => p.name.trim()).map((p) => ({ name: p.name.trim(), text: T(p.text), size: T(p.size), price: T(p.price), photo: T(p.photo), category: T(p.category || ''), latin: T(p.latin || '') })),
       products_note: T(f.products_note),
       timeline: f.timeline.filter((t) => t.year.trim() && t.text.trim()).map((t) => ({ year: t.year.trim(), text: t.text.trim() })),
       team: f.team.filter((t) => t.name.trim()).map((t) => ({ name: t.name.trim(), role: T(t.role), photo: T(t.photo) })),
@@ -363,6 +370,7 @@ export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; 
           <Field label="جملتك" wide hint="العنوان الكبير أعلى الموقع. جملة واحدة يتذكرها الزائر."><Input value={f.tagline} onChange={(e) => up('tagline', e.target.value)} placeholder="صُنع باليد، ليبقى." /></Field>
           <Field label="سطران عنك" wide><Textarea rows={2} value={f.intro} onChange={(e) => up('intro', e.target.value)} placeholder="ما الذي تصنعه، ولمن." /></Field>
           <Field label="المدينة"><Input value={f.city} onChange={(e) => up('city', e.target.value)} placeholder="اختياري" /></Field>
+          <Field label="سنة البداية"><Input value={f.since || ''} onChange={(e) => up('since', e.target.value.slice(0, 12))} placeholder="اختياري، مثل 2018" inputMode="numeric" /></Field>
           <Block title="الشعار" optional hint={f.logo && f.logo === siteLogo ? 'وجدناه في موقعك. غيّره إن لم يكن هو.' : 'إن رفعته نأخذ منه ألوان موقعك.'}>
             <div className="bw-logo"><ImageUploadField local={demo} value={f.logo} onChange={(u) => up('logo', u)} aspect="square" /></div>
           </Block>
@@ -479,11 +487,12 @@ export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; 
                     <Field label="الحجم أو النوع"><Input value={x.size} onChange={(e) => patch<Product>('products', x.id, { size: e.target.value })} placeholder="330 مل" /></Field>
                     <Field label="سطر عنه" wide><Input value={x.text} onChange={(e) => patch<Product>('products', x.id, { text: e.target.value })} placeholder="انتعاش في كل مكان" /></Field>
                     <Field label="السعر"><Input value={x.price} onChange={(e) => patch<Product>('products', x.id, { price: e.target.value })} placeholder="اختياري" /></Field>
+                    <Field label="القسم"><Input value={x.category || ''} onChange={(e) => patch<Product>('products', x.id, { category: e.target.value.slice(0, 40) })} placeholder="اختياري، مثل: صابون" /></Field>
                     <PickField label="صورته"><Pick photos={photos} demo={demo} onUpload={addUpload} value={x.photo} onChange={(u) => patch<Product>('products', x.id, { photo: u })} /></PickField>
                   </Grid>
                 </Card>
               ))}
-              {f.products.length < 24 ? <AddButton onClick={() => up('products', [...f.products, { id: nid(), name: '', text: '', size: '', price: '', photo: '' }])}>أضف منتجًا</AddButton> : null}
+              {f.products.length < 60 ? <AddButton onClick={() => up('products', [...f.products, { id: nid(), name: '', text: '', size: '', price: '', photo: '' }])}>أضف منتجًا</AddButton> : null}
             </div>
           </div>
           <Block title="ماذا يقدّم منتجك لمن يستعمله؟" optional hint="فوائده كما تقولها أنت. تظهر في فصل «فوائده».">{listEditor('benefits', 'فائدة', 'أضف فائدة', ['يرطّب أفضل من الماء', 'غني بالأملاح الطبيعية'], 10)}</Block>
@@ -559,7 +568,7 @@ export default function BrandWizard({ demo = false, onBack }: { demo?: boolean; 
       sub: own ? 'اختر شكل موقعك. ألوان علامتك أولًا: أخذناها من شعارك وصورك. ثم راجع ما سيظهر في موقعك.' : 'اختر شكل موقعك وألوانه، ثم راجع ما سيظهر فيه. إن رفعت شعارك أو صورك أخذنا منها ألوانك.',
       body: (
         <Grid>
-          <Block title="شكل الموقع" hint="الصفحات والمحتوى نفسها في الاثنين. تستطيع تغييره لاحقًا من المحرر.">
+          <Block title="شكل الموقع" hint="الصفحات والمحتوى نفسها في الأشكال الثلاثة. تستطيع تغييره لاحقًا من المحرر.">
             <div className="bw-looks">
               {DESIGNS.map((d) => (
                 <button key={d.id} type="button" data-on={f.design === d.id || undefined} onClick={() => up('design', d.id)} style={{ maxWidth: 260 }}>
