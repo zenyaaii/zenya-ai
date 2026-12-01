@@ -7,6 +7,7 @@ import { buildBrandContent, isBrandV2, type BrandContent } from '@/utils/studio/
 import { COCOSU_COLORS, COCOSU_PHOTOS_INPUT } from '@/utils/studio/cocosu-sample'
 import { DEMO_BUILT_KEY } from '@/utils/services/barber'
 import { COCOSU_BUILT } from '@/utils/studio/cocosu-built'
+import { PRESS_BUILT } from '@/utils/studio/press-built'
 
 const sample = buildBrandContent(COCOSU_PHOTOS_INPUT)
 
@@ -23,6 +24,7 @@ export default function Demo() {
     const q = new URLSearchParams(window.location.search)
     let c = sample, colors: Record<string, string> = COCOSU_COLORS
     if (q.get('built') === 'cocosu') { c = COCOSU_BUILT.studio; colors = COCOSU_BUILT.colors }
+    else if (q.get('built') === 'press') { c = PRESS_BUILT.studio; colors = PRESS_BUILT.colors }
     else if (q.get('built')) {
       try {
         const s = JSON.parse(sessionStorage.getItem(DEMO_BUILT_KEY) || 'null')

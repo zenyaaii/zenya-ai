@@ -183,6 +183,7 @@ const CSS = `
 .bp .pc{display:block;min-width:0}
 .bp .pc .ph{aspect-ratio:1;border-radius:22px;overflow:hidden;position:relative;background:#fff;border:1px solid var(--rule)}
 .bp .pc .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .6s,transform 1s var(--e)}
+.bp .pc .ph img.fit,.bp .gal img.fit,.bp .hl .pic img.fit{object-fit:contain;padding:7%;background:#fff}
 .bp .pc .ph img+img{opacity:0}.bp .pc:hover .ph img:first-child{transform:scale(1.05)}.bp .pc:hover .ph img+img{opacity:1}
 .bp .pc .mono{position:absolute;inset:0;display:grid;place-items:center;background:var(--cream);font-family:var(--d);font-weight:800;font-size:56px;color:var(--p3)}
 .bp .pc .k{font-size:12.5px;font-weight:600;color:var(--p3);margin-top:12px}
@@ -299,6 +300,8 @@ const IC: Record<string, string> = {
   chat: '<path d="M4 18V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8z"/>',
 }
 const Ic = ({ n }: { n: string }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden dangerouslySetInnerHTML={{ __html: IC[n] }} />
+/** A picture that is not square (a tall bottle, a wide banner) is shown whole on white, never cut. */
+const fit = (e: React.SyntheticEvent<HTMLImageElement>) => { const i = e.currentTarget; if (i.naturalHeight && Math.abs(i.naturalWidth / i.naturalHeight - 1) > 0.12) i.classList.add('fit') }
 const Words = ({ t, delay = 0 }: { t: string; delay?: number }) => <>{words(t).map((w, i) => <span key={i}><span className="wd"><span style={{ animationDelay: `${delay + i * 0.08}s` }}>{w}</span></span>{' '}</span>)}</>
 
 export default function BrandPulseView({ content: c, colorOverrides, className }: { content: BrandContent; colorOverrides?: Record<string, string>; className?: string }) {
@@ -448,7 +451,7 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
     const x = P[i]; const ph = pics(x)
     return (
       <a className="pc" href={`#/p/${i}`}>
-        <div className="ph">{ph[0] ? <img src={ph[0]} alt={x.name} loading="lazy" /> : <span className="mono">{x.name.trim()[0]}</span>}{ph[1] && <img src={ph[1]} alt="" loading="lazy" />}</div>
+        <div className="ph">{ph[0] ? <img src={ph[0]} alt={x.name} loading="lazy" onLoad={fit} /> : <span className="mono">{x.name.trim()[0]}</span>}{ph[1] && <img src={ph[1]} alt="" loading="lazy" onLoad={fit} />}</div>
         {x.category && <div className="k">{x.category}</div>}
         <h4>{x.name}</h4>{x.latin && <div className="la">{x.latin}</div>}
         {x.price ? <div className="pr"><bdi>{x.price}</bdi></div> : x.size ? <div className="pr" style={{ fontWeight: 400, color: 'var(--soft)' }}>{x.size}</div> : null}
@@ -501,7 +504,7 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
 
         {hl && (
           <section className="hl"><div className="stick"><div className="w cols">
-            <div className="pic">{pics(hl.item)[0] ? <img src={pics(hl.item)[0]} alt={hl.item.name} /> : null}</div>
+            <div className="pic">{pics(hl.item)[0] ? <img src={pics(hl.item)[0]} alt={hl.item.name} onLoad={fit} /> : null}</div>
             <div>
               <div className="ey">الأشهر عندنا</div>
               <h2>{hl.item.latin && <><span className="lat">{hl.item.latin}</span><br /></>}{hl.heading || hl.item.name}</h2>
@@ -614,7 +617,7 @@ export default function BrandPulseView({ content: c, colorOverrides, className }
           <div className="crumb"><a href="#/products">{c.products.heading || 'منتجاتنا'}</a>{x.category && <> / <a href={`#/products/${encodeURIComponent(x.category)}`}>{x.category}</a></>}</div>
           <div className="cols">
             <div>
-              {ph.length ? <div className="gal" ref={gal} onScroll={(e) => { const el = e.currentTarget; const w = (el.firstElementChild as HTMLElement)?.offsetWidth + 10; setG(Math.round(Math.abs(el.scrollLeft) / w)) }}>{ph.map((u, j) => <img key={j} src={u} alt={j ? '' : x.name} />)}</div> : null}
+              {ph.length ? <div className="gal" ref={gal} onScroll={(e) => { const el = e.currentTarget; const w = (el.firstElementChild as HTMLElement)?.offsetWidth + 10; setG(Math.round(Math.abs(el.scrollLeft) / w)) }}>{ph.map((u, j) => <img key={j} src={u} alt={j ? '' : x.name} onLoad={fit} />)}</div> : null}
               {ph.length > 1 && <div className="gdots">{ph.map((_, j) => <button key={j} aria-label={`صورة ${j + 1}`} aria-current={g === j} onClick={() => (gal.current?.children[j] as HTMLElement)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })} />)}</div>}
             </div>
             <div className="info">
