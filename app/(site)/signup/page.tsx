@@ -6,8 +6,9 @@ import { redirect } from 'next/navigation'
  * Sign-up is a mode of the one door at /login (?mode=signup), so this only
  * hands over, keeping a same-site ?next=. It is not a second sign-up page.
  */
-export default function SignupPage({ searchParams }: { searchParams?: { next?: string } }) {
-  const next = searchParams?.next
-  const keep = next && next.startsWith('/') && !next.startsWith('//') ? `&next=${encodeURIComponent(next)}` : ''
-  redirect(`/login?mode=signup${keep}`)
+export default async function SignupPage(props: { searchParams?: Promise<{ next?: string }> }) {
+ const searchParams = await props.searchParams;
+ const next = searchParams?.next
+ const keep = next && next.startsWith('/') && !next.startsWith('//') ? `&next=${encodeURIComponent(next)}` : ''
+ redirect(`/login?mode=signup${keep}`)
 }

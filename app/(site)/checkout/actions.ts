@@ -1,6 +1,6 @@
 'use server'
 
-import { headers } from 'next/headers'
+import { headers, type UnsafeUnwrappedHeaders } from 'next/headers';
 import { createCheckoutSession, type PlanId } from '@/lib/checkout'
 import { createClient } from '@/utils/supabase/server'
 
@@ -34,7 +34,7 @@ export async function startCheckout(
     return { error: 'لم تُهيّأ المدفوعات بعد. مفتاح STRIPE_SECRET_KEY مفقود.' }
   }
 
-  const h = headers()
+  const h = await headers()
   const country = h.get('x-vercel-ip-country') || null
 
   try {
@@ -58,7 +58,7 @@ export async function startCheckout(
  *  to the preview rather than to production. */
 function getOrigin() {
   if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL
-  const h = headers()
+  const h = (headers() as unknown as UnsafeUnwrappedHeaders)
   const host = h.get('x-forwarded-host') || h.get('host') || 'localhost:3000'
   const proto = h.get('x-forwarded-proto') || (host.startsWith('localhost') ? 'http' : 'https')
   return `${proto}://${host}`

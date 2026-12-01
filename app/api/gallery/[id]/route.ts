@@ -19,10 +19,8 @@ function admin() {
  * DELETE /api/gallery/[id] — remove an image from the user's gallery. If the
  * image lives in our storage bucket, the object is also deleted.
  */
-export async function DELETE(
-  _req: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function DELETE(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const supabase = createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })

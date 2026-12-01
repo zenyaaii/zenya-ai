@@ -10,13 +10,14 @@ export const metadata = { title: 'تسليم الموقع', robots: { index: fal
  * a short form for what went wrong. ?a=yes records a yes from the browser once
  * the page has loaded, never from the server on the request itself.
  */
-export default async function HandoverPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string }
-  searchParams: { a?: string }
-}) {
+export default async function HandoverPage(
+  props: {
+    params: Promise<{ token: string }>
+    searchParams: Promise<{ a?: string }>
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const token = params.token
   let site: { name: string; url: string } | null = null
   if (isHandoverToken(token)) {

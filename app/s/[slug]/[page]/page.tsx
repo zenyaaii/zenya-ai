@@ -25,18 +25,16 @@ function resolve(theme: Awaited<ReturnType<typeof lookupPublishedTheme>>, slug: 
   return { theme, page }
 }
 
-export async function generateMetadata(
-  { params }: { params: { slug: string; page: string } },
-): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ slug: string; page: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const theme = await lookupPublishedTheme(params.slug)
   const r = resolve(theme, params.page)
   if (!r) return { title: 'الصفحة غير موجودة', robots: { index: false, follow: false } }
   return buildSiteMetadata(r.theme, r.page)
 }
 
-export default async function PublicSiteSubPage(
-  { params }: { params: { slug: string; page: string } },
-) {
+export default async function PublicSiteSubPage(props: { params: Promise<{ slug: string; page: string }> }) {
+  const params = await props.params;
   const theme = await lookupPublishedTheme(params.slug)
   const r = resolve(theme, params.page)
   if (!r) notFound()

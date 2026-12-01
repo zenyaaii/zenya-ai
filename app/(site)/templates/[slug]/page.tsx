@@ -66,7 +66,8 @@ export function generateStaticParams() {
   return TEMPLATE_PAGES.map((t) => ({ slug: t.slug }))
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }): Metadata {
+export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const t = getTemplatePage(params.slug)
   if (!t) return {}
   const url = `${SITE}/templates/${t.slug}`
@@ -90,7 +91,8 @@ export function generateMetadata({ params }: { params: { slug: string } }): Meta
   }
 }
 
-export default function TemplatePage({ params }: { params: { slug: string } }) {
+export default async function TemplatePage(props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   const t = TEMPLATE_PAGES.find((x) => x.slug === params.slug)
   if (!t) notFound()
   const article = ARTICLES[t.key as Article["key"]]

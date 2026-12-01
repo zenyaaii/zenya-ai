@@ -24,7 +24,8 @@ const SHOPIFY_EXPORTABLE = new Set(['one_product', 'storefront', 'collective'])
  * Builds a Shopify OS 2.0 theme ZIP from the user's saved theme content
  * and streams it back as a download. Requires Pro (one-time or hosting).
  */
-export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const supabase = createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) {

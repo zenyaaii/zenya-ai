@@ -274,12 +274,12 @@ const structuredData = [
   },
 ]
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
   // Shopify App Bridge must be the FIRST <script> in <head>, with no async
   // or defer attributes — otherwise app-bridge.js throws on load. Inject a
   // raw <script> only on /shopify/* so we don't ship it on the marketing
   // site. Pathname comes from middleware via the x-pathname header.
-  const hdrs = headers()
+  const hdrs = await headers()
   const pathname = hdrs.get('x-pathname') || ''
   const isShopifyRoute = pathname.startsWith('/shopify')
   // Customer sites (slug.beynoun.com / custom domains) must NOT carry Beynoun's

@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic'
  * it names one notice and nothing else. A later answer replaces an earlier
  * one, so a "no" can turn into a "yes" once the problem is fixed.
  */
-export async function POST(req: NextRequest, { params }: { params: { token: string } }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const token = params.token
   if (!isHandoverToken(token)) return NextResponse.json({ error: 'not_found' }, { status: 404 })
 

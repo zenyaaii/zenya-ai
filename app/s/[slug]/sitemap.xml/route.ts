@@ -27,10 +27,11 @@ function admin() {
 }
 
 function xmlEscape(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-export async function GET(_req: Request, { params }: { params: { slug: string } }) {
+export async function GET(_req: Request, props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   const slug = (params.slug || '').toLowerCase()
   // The owner's own domain when one is live, so Google is sent there.
   const base = await siteBaseUrl(slug).catch(() => publicSiteUrl(slug))

@@ -16,7 +16,7 @@ export const generateContentSchema = z.object({
       title: z.string().optional(),
       metaDescription: z.string().optional(),
       highlights: z.array(z.string()).optional(),
-      specs: z.record(z.string()).optional(),
+      specs: z.record(z.string(), z.string()).optional(),
       brand: z.string().optional(),
       sku: z.string().optional(),
       priceCurrency: z.string().optional(),
@@ -34,5 +34,5 @@ export const themeCreateSchema = z.object({
   images: z.array(z.string().url()).optional().default([]),
   primaryColor: z.string().min(4),
   secondaryColor: z.string().min(4),
-  content: z.record(z.any()) // Allow flexible content structure for new theme sections
+  content: z.record(z.string(), z.any()) // Allow flexible content structure for new theme sections
 })
