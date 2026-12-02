@@ -171,6 +171,30 @@ ours) and then a Kuwaiti WhatsApp number (+965, fixed); Mnasati is a sales form
 behind Turnstile and reCAPTCHA. Neither can be completed without a GCC number,
 so the comparison is against their live customer sites.
 
+## The «الفحص» tab
+
+The admin dashboard (`/dashboard/admin#checks`) shows the last run that was
+put there: our averages beside a competitor's, our five weakest sites and our
+five commonest problems, each list opening in full with every site's gates,
+findings and first screen (layout ج, Anas 2026-12-02). A run gets there with
+
+```bash
+node scripts/qa/publish-run.mjs <our run dir> zyda=<their run dir>   # --dry counts it, writes nothing
+```
+
+which writes `public.qa_runs` (one row per run: the sites as JSON) and
+`public.qa_shots` (phone and laptop first screens; only the newest three runs
+keep theirs). It writes with the service key when `NEXT_PUBLIC_SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` are set (`node --env-file=.env.local …` on a
+laptop), and otherwise with `SUPABASE_ACCESS_TOKEN` through the management API,
+which is what a cloud session has. A site the checker could not open goes up
+as a 0 with the error as its finding. «مواقعنا» is every published site on a
+buildable template (services, wellness, restaurant; storefront is «قريبًا»):
+
+```sql
+select slug from themes where is_published and slug is not null and template_type in ('services','wellness','restaurant');
+```
+
 ## The paid run: real links, the final button pressed
 
 Two scripts do what the agent never does: they paste a real business's links
