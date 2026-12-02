@@ -44,7 +44,7 @@ export default function PhotoA({ content, x = {}, colors }: { content: ServiceCo
 
   return (
     <div ref={ref} className="nv pa" dir="rtl" style={{ ...vars(colors, LOOK), ['--n-disp' as string]: '"Noto Sans Arabic", sans-serif', ['--n-body' as string]: '"Noto Sans Arabic", sans-serif' }}>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@200;400;500;700;800&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@200;400;500;700;800&display=block" />
       <style dangerouslySetInnerHTML={{ __html: KIT_CSS + CSS }} />
 
       <header className={`pa-top${solid ? ' solid' : ''}`}><div className="n-w pa-top-in">

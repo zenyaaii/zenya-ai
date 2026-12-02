@@ -34,7 +34,7 @@ export default function GymB({ content, x = {}, colors }: { content: ServiceCont
 
   return (
     <div ref={ref} className="nv gb" dir="rtl" style={{ ...vars(colors, LOOK), ['--n-disp' as string]: '"Cairo", sans-serif', ['--n-body' as string]: '"Cairo", sans-serif' }}>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;800;900&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;800;900&display=block" />
       <style dangerouslySetInnerHTML={{ __html: KIT_CSS + CSS }} />
 
       <header className={`gb-top${solid ? ' solid' : ''}`}><div className="n-w gb-top-in">

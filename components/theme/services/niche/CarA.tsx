@@ -52,7 +52,7 @@ export default function CarA({ content, x = {}, colors }: { content: ServiceCont
 
   return (
     <div ref={ref} className="nv ca" dir="rtl" style={{ ...vars(colors, LOOK), ['--n-disp' as string]: '"Rubik", sans-serif', ['--n-body' as string]: '"Rubik", sans-serif' }}>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;800&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;800&display=block" />
       <style dangerouslySetInnerHTML={{ __html: KIT_CSS + CSS }} />
 
       <header className={`ca-top${solid ? ' solid' : ''}`}><div className="n-w ca-top-in">

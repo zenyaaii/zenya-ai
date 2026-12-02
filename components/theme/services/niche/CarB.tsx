@@ -48,7 +48,7 @@ export default function CarB({ content, x = {}, colors }: { content: ServiceCont
 
   return (
     <div ref={ref} className="nv cb" dir="rtl" style={{ ...vars(colors, LOOK), ['--n-disp' as string]: '"Noto Kufi Arabic", sans-serif', ['--n-body' as string]: '"IBM Plex Sans Arabic", sans-serif' }}>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@500;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@500;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=block" />
       <style dangerouslySetInnerHTML={{ __html: KIT_CSS + CSS }} />
 
       <header className={`cb-top${solid ? ' solid' : ''}`}><div className="n-w cb-top-in">

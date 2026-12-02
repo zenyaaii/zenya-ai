@@ -1,12 +1,12 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=block');
 /* ── Arabic typeface — Tajawal: geometric, modern, full weight range.
    Primary UI + display face for the whole RTL product. ── */
-@import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=block');
 /* ── Brand display face — Cairo: rounded, modern, fully-connected Arabic.
    Used for the giant بينون signature so the wordmark reads as a designed,
    legible logotype (not the broken/blocky Kufic stretch). Kept off the rest
    of the UI on purpose. ── */
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=block');
 
 @tailwind base;
 @tailwind components;

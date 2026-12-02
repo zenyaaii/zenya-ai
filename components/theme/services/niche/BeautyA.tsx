@@ -30,7 +30,7 @@ export default function BeautyA({ content, x = {}, colors }: { content: ServiceC
 
   return (
     <div ref={ref} className="nv ba" dir="rtl" style={{ ...vars(colors, LOOK), ['--n-disp' as string]: '"Reem Kufi", "IBM Plex Sans Arabic", sans-serif', ['--n-body' as string]: '"IBM Plex Sans Arabic", sans-serif' }}>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=block" />
       <style dangerouslySetInnerHTML={{ __html: KIT_CSS + CSS }} />
 
       <header className={`ba-top${solid ? ' solid' : ''}`}>

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { siteImages } from '@/lib/site-images'
 import { headers } from 'next/headers'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import PublicSiteRenderer from '@/components/PublicSiteRenderer'
@@ -279,7 +280,7 @@ export function PublicSiteBody({ theme, view }: { theme: PublicTheme; view: stri
   const stored = (typeof c === 'object' && (c as any)[businessType]) || c
   // «قسم التقييمات» off in the dashboard: the section is left out.
   const shown = reviewsHidden(c) ? withoutReviews(businessType, stored) : stored
-  const templateContent = businessType === 'services' && switchesOf(c).wa_float === false ? { ...shown, hide_wa_float: true } : shown
+  const templateContent = siteImages(businessType === 'services' && switchesOf(c).wa_float === false ? { ...shown, hide_wa_float: true } : shown)
   // The services template draws its own floating button and reads the switch itself.
   const wa = businessType !== 'services' && waFloatOn(businessType, c) ? waHref(waNumber(businessType, c) || '') : null
   const cookiePalette = resolveSitePalette(businessType, presetId, colorOverrides, typographyPreset)

@@ -152,7 +152,7 @@ export default function NicheView({ content, colors, logo }: { content: ServiceC
 
   return (
     <div ref={root} className="bb" dir="rtl" style={vars}>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Cormorant+SC:wght@500;600&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Cormorant+SC:wght@500;600&display=block" />
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
 
       <header className={`bb-top${solid ? ' solid' : ''}${hero ? ' onphoto' : ' plain'}`}>

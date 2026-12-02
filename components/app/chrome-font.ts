@@ -22,6 +22,6 @@ import { IBM_Plex_Sans_Arabic } from 'next/font/google'
 export const chromeFont = IBM_Plex_Sans_Arabic({
   subsets: ['arabic'],
   weight: ['400', '500', '700'],
-  display: 'swap',
+  display: 'block',
   variable: '--font-chrome',
 })
