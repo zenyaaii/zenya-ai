@@ -8,6 +8,7 @@ import Visitors from './Visitors'
 import Posts from './Posts'
 import { useDashTheme } from '@/components/app/frame/useDashTheme'
 import Research from './Research'
+import Checks from './Checks'
 
 /**
  * استوديو العملاء — the founder's leads + WhatsApp inbox (layout B, "today").
@@ -70,7 +71,7 @@ const when = (iso: string) => {
     : d.toLocaleDateString('ar', { day: 'numeric', month: 'short' })
 }
 
-type Tab = 'today' | 'leads' | 'inbox' | 'stats' | 'notes' | 'posts' | 'research' | 'brand' | 'visitors'
+type Tab = 'today' | 'leads' | 'inbox' | 'stats' | 'notes' | 'posts' | 'research' | 'checks' | 'brand' | 'visitors'
 
 export default function LeadStudio() {
   const [leads, setLeads] = useState<Lead[] | null>(null)
@@ -83,8 +84,8 @@ export default function LeadStudio() {
   const { dark, toggle } = useDashTheme()
   // New reports from visitors (shake / corner button), shown on the «الزوار» tab.
   const [newReports, setNewReports] = useState(0)
-  // A link back from a research page (#research) opens on «البحوث».
-  useEffect(() => { if (window.location.hash === '#research') setTab('research') }, [])
+  // A link back from a research page (#research) opens on «البحوث»; #checks opens «الفحص».
+  useEffect(() => { if (window.location.hash === '#research') setTab('research'); if (window.location.hash === '#checks') setTab('checks') }, [])
   useEffect(() => {
     fetch('/api/admin/visitors?days=1', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
       .then((j) => { if (j) setNewReports(j.reports.filter((x: { status: string }) => x.status === 'new').length) }).catch(() => {})
@@ -185,7 +186,7 @@ export default function LeadStudio() {
     <div className="ls" dir="rtl">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <nav className="nav" role="tablist">
-        {([['today', 'اليوم', I.today], ['leads', 'العملاء', I.leads], ['inbox', 'الرسائل', I.inbox], ['stats', 'التحليلات', I.stats], ['notes', 'الملاحظات', I.notes], ['posts', 'المنشورات', I.posts], ['research', 'البحوث', I.research], ['brand', 'الهوية', I.brand], ['visitors', 'الزوار', I.visitors]] as const).map(([id, t, ic]) => (
+        {([['today', 'اليوم', I.today], ['leads', 'العملاء', I.leads], ['inbox', 'الرسائل', I.inbox], ['stats', 'التحليلات', I.stats], ['notes', 'الملاحظات', I.notes], ['posts', 'المنشورات', I.posts], ['research', 'البحوث', I.research], ['checks', 'الفحص', I.checks], ['brand', 'الهوية', I.brand], ['visitors', 'الزوار', I.visitors]] as const).map(([id, t, ic]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); if (id !== 'inbox') setChat(null) }}>
             <svg viewBox="0 0 24 24" aria-hidden>{ic}</svg><span>{t}</span>
             {id === 'inbox' && unread.length > 0 && <b className="n num">{unread.length}</b>}
@@ -213,7 +214,7 @@ export default function LeadStudio() {
             <button className="btn sm ghost" onClick={() => { stopRef.current = true }}>أوقف</button>
           </div>
         )}
-        {tab === 'stats' ? <AdminDashboard /> : tab === 'visitors' ? <Visitors say={say} onCount={setNewReports} /> : tab === 'notes' ? <Notes say={say} /> : tab === 'brand' ? <BrandLibrary say={say} /> : tab === 'posts' ? <Posts say={say} /> : tab === 'research' ? <Research /> : err ? <div className="note">{err}</div> : !leads ? <div className="note">جارٍ التحميل…</div> : (
+        {tab === 'stats' ? <AdminDashboard /> : tab === 'visitors' ? <Visitors say={say} onCount={setNewReports} /> : tab === 'notes' ? <Notes say={say} /> : tab === 'brand' ? <BrandLibrary say={say} /> : tab === 'posts' ? <Posts say={say} /> : tab === 'research' ? <Research /> : tab === 'checks' ? <Checks /> : err ? <div className="note">{err}</div> : !leads ? <div className="note">جارٍ التحميل…</div> : (
           <>
             {tab === 'today' && (
               <>
@@ -517,6 +518,7 @@ const I = {
   stats: <path d="M4 20V10 M10 20V4 M16 20v-7 M22 20H2" />,
   visitors: <path d="M5 21V4 M5 4h11l-2 4 2 4H5" />,
   research: <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.3 15.3 21 21" />,
+  checks: <path d="M12 3l7 3v5c0 4.4-3 8-7 10-4-2-7-5.6-7-10V6z M9 12l2 2 4-4" />,
 }
 
 export const CSS = `
