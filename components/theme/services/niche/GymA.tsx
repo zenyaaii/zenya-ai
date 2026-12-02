@@ -29,7 +29,7 @@ export default function GymA({ content, x = {}, colors }: { content: ServiceCont
 
   return (
     <div ref={ref} className="nv ga" dir="rtl" style={{ ...vars(colors, LOOK), ['--n-disp' as string]: '"Changa", sans-serif', ['--n-body' as string]: '"Readex Pro", sans-serif' }}>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Changa:wght@500;700;800&family=Readex+Pro:wght@400;500;600&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Changa:wght@500;700;800&family=Readex+Pro:wght@400;500;600&display=block" />
       <style dangerouslySetInnerHTML={{ __html: KIT_CSS + CSS }} />
 
       <header className={`ga-top${solid ? ' solid' : ''}`}><div className="n-w ga-top-in">

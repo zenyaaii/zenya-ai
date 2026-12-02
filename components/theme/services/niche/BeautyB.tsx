@@ -36,7 +36,7 @@ export default function BeautyB({ content, x = {}, colors }: { content: ServiceC
 
   return (
     <div ref={ref} className="nv bb2" dir="rtl" style={{ ...vars(colors, LOOK), ['--n-disp' as string]: '"Alexandria", sans-serif', ['--n-body' as string]: '"Readex Pro", sans-serif' }}>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;500;700&family=Readex+Pro:wght@400;500;600&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;500;700&family=Readex+Pro:wght@400;500;600&display=block" />
       <style dangerouslySetInnerHTML={{ __html: KIT_CSS + CSS }} />
 
       <header className={`b2-top${solid ? ' solid' : ''}`}>

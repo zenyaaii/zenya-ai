@@ -395,5 +395,5 @@ export function buildGoogleFontsUrl(presets: TypographyPreset[] = TYPOGRAPHY_PRE
     const fragment = GOOGLE_FAMILIES[family]
     if (fragment) fragments.push(`family=${fragment}`)
   }
-  return `https://fonts.googleapis.com/css2?${fragments.join('&')}&display=swap`
+  return `https://fonts.googleapis.com/css2?${fragments.join('&')}&display=block`
 }

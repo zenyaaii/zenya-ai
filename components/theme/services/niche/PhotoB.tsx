@@ -56,7 +56,7 @@ export default function PhotoB({ content, x = {}, colors }: { content: ServiceCo
 
   return (
     <div ref={ref} className="nv pb" dir="rtl" style={{ ...vars(colors, LOOK), ['--n-disp' as string]: '"Noto Naskh Arabic", serif', ['--n-body' as string]: '"IBM Plex Sans Arabic", sans-serif' }}>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@500;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@500;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=block" />
       <style dangerouslySetInnerHTML={{ __html: KIT_CSS + CSS }} />
 
       <header className={`pb-top${solid ? ' solid' : ''}`}><div className="n-w pb-top-in">

@@ -18,14 +18,14 @@ import { Amiri, Markazi_Text } from 'next/font/google'
 const head = Amiri({
   subsets: ['arabic', 'latin'],
   weight: ['400', '700'],
-  display: 'swap',
+  display: 'block',
   variable: '--font-amiri',
 })
 
 const text = Markazi_Text({
   subsets: ['arabic', 'latin'],
   weight: ['400', '500', '600', '700'],
-  display: 'swap',
+  display: 'block',
   variable: '--font-markazi',
 })
 

@@ -189,7 +189,7 @@ export function Shell(p: ShellProps) {
     <GoCtx.Provider value={nav}>
       <div ref={rootRef} className={`nv sh ${p.root}`} dir="rtl" data-view={view} style={p.style}>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="stylesheet" href={`https://fonts.googleapis.com/css2?${p.fonts}&display=swap`} />
+        <link rel="stylesheet" href={`https://fonts.googleapis.com/css2?${p.fonts}&display=block`} />
         <style dangerouslySetInnerHTML={{ __html: SHELL_CSS + p.css }} />
 
         <div className="s-strip" data-section="booking">
