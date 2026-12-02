@@ -19,6 +19,11 @@ import { REVIEW_REWARD_CODE, REVIEW_REWARD_PCT, REVIEW_REWARD_AR_SHORT } from '@
  * first-time customers, so it only ever discounts a genuine first month.
  */
 
+/* The site's accent, not the old violet (Anas, 2026-12-02). The card lives on
+   the build screen inside a «ليل» root, so --acc / --acc-ink follow the theme. */
+const ACC = 'var(--acc, #B8612E)'
+const ACC_INK = 'var(--acc-ink, #9A4A2E)'
+
 const PROMO_CODE = REVIEW_REWARD_CODE
 const UNLOCK_KEY = 'zenya:review-code-unlocked'
 const REVIEW_URL = '/contact?topic=review'
@@ -66,11 +71,11 @@ export default function ReviewOffer() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, delay: 1.2, ease: [0.22, 1, 0.36, 1] }}
       className="mx-6 w-full max-w-sm overflow-hidden rounded-2xl border bg-[color:var(--surface,#fff)] p-5 text-center"
-      style={{ borderColor: 'rgba(94,106,210,0.28)', boxShadow: '0 24px 60px -28px rgba(94,106,210,0.45)' }}
+      style={{ borderColor: `color-mix(in srgb, ${ACC} 30%, transparent)`, boxShadow: `0 24px 60px -28px color-mix(in srgb, ${ACC} 45%, transparent)` }}
     >
       <span
         className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl"
-        style={{ background: 'rgba(94,106,210,0.10)', color: '#5e6ad2' }}
+        style={{ background: `color-mix(in srgb, ${ACC} 14%, transparent)`, color: ACC_INK }}
       >
         <Gift className="h-5 w-5" strokeWidth={2} />
       </span>
@@ -79,7 +84,7 @@ export default function ReviewOffer() {
         {!unlocked ? (
           <motion.div key="pitch" exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
             <h3 className="text-[15.5px] font-bold text-foreground">
-              شاركنا رأيك، واحصل على خصم <span className="gradient-text">{REVIEW_REWARD_AR_SHORT}.</span>
+              شاركنا رأيك، واحصل على خصم <span style={{ color: ACC_INK }}>{REVIEW_REWARD_AR_SHORT}.</span>
             </h3>
             <p className="mx-auto mt-2 max-w-xs text-[13px] leading-[1.8] text-muted">
               بينما نجهّز موقعك، أخبرنا بتجربتك بصراحة — رأيك يساعدنا على التحسّن. نشكرك بكود خصم فورًا،
@@ -88,7 +93,8 @@ export default function ReviewOffer() {
             <button
               type="button"
               onClick={share}
-              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-[13.5px] font-semibold text-white btn-shadow-primary transition-all duration-200 hover:-translate-y-0.5"
+              style={{ background: ACC, color: '#FBF4EC' }}
+              className="mt-4 inline-flex items-center gap-2 rounded-lg px-6 py-2.5 text-[13.5px] font-semibold transition-all duration-200 hover:-translate-y-0.5"
             >
               شاركنا رأيك
               <ArrowLeft className="h-4 w-4 rtl-flip" strokeWidth={2.5} />
@@ -101,10 +107,10 @@ export default function ReviewOffer() {
               type="button"
               onClick={copy}
               aria-label="نسخ كود الخصم"
-              className="mx-auto mt-3 flex items-center gap-3 rounded-xl border border-dashed px-4 py-2.5 transition-colors hover:bg-[rgba(94,106,210,0.04)]"
-              style={{ borderColor: 'rgba(94,106,210,0.5)' }}
+              className="mx-auto mt-3 flex items-center gap-3 rounded-xl border border-dashed px-4 py-2.5 transition-colors hover:bg-[color-mix(in_srgb,var(--acc,#B8612E)_6%,transparent)]"
+              style={{ borderColor: `color-mix(in srgb, ${ACC} 50%, transparent)` }}
             >
-              <span className="font-latin text-[18px] font-extrabold tracking-[0.12em] text-primary" dir="ltr">
+              <span className="font-latin text-[18px] font-extrabold tracking-[0.12em]" style={{ color: ACC_INK }} dir="ltr">
                 {PROMO_CODE}
               </span>
               {copied ? (
