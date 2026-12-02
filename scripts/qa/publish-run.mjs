@@ -18,9 +18,9 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { serviceClient, managementSql, lit } from './supabase.mjs'
 
 const require = createRequire(import.meta.url)
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -99,15 +99,11 @@ console.log(`${sites.length} مواقع (${GROUPS.map((g) => [g, sites.filter((s
 if (DRY) process.exit(0)
 
 /* ── write ── */
-const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL
-const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
-const TOKEN = process.env.SUPABASE_ACCESS_TOKEN
-const REF = process.env.SUPABASE_PROJECT_REF || 'cacvmeykpljvdpypjviy'
+const db = serviceClient()
+const sql = db ? null : managementSql()
 let runId
 
-if (URL_ && KEY) {
-  const { createClient } = require(path.join(ROOT, 'node_modules', '@supabase/supabase-js'))
-  const db = createClient(URL_, KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+if (db) {
   const { data, error } = await db.from('qa_runs').insert({ at, source: SOURCE, sites }).select('id').single()
   if (error) die(`qa_runs: ${error.message}`)
   runId = data.id
@@ -121,21 +117,8 @@ if (URL_ && KEY) {
     await db.from('qa_shots').delete().not('run_id', 'in', `(${ids.slice(0, KEEP_SHOTS).join(',')})`)
     if (ids.length >= KEEP_RUNS) await db.from('qa_runs').delete().not('id', 'in', `(${ids.join(',')})`)
   }
-} else if (TOKEN) {
-  // The management API takes SQL, not rows: every value goes in as a
-  // dollar-quoted literal whose tag is random and absent from the text.
-  const lit = (s) => { let t; do t = `$q${crypto.randomBytes(5).toString('hex')}$`; while (s.includes(t)); return `${t}${s}${t}` }
-  const sql = async (query) => {
-    for (let i = 0; ; i++) {
-      const r = await fetch(`https://api.supabase.com/v1/projects/${REF}/database/query`, {
-        method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query }),
-      })
-      if (r.ok) return r.json()
-      // 5xx from the API's gateway is passing; anything else is ours to fix.
-      if (r.status < 500 || i === 4) die(`management API ${r.status}: ${(await r.text()).slice(0, 300)}`)
-      await new Promise((ok) => setTimeout(ok, 2000 * 2 ** i))
-    }
-  }
+} else if (sql) {
+  // The management API takes SQL, not rows: every value goes in as a literal.
   const [row] = await sql(`insert into public.qa_runs (at, source, sites) values (${lit(at)}::timestamptz, ${lit(SOURCE)}, ${lit(json)}::jsonb) returning id`)
   runId = row.id
   for (const s of shots) {
