@@ -422,6 +422,8 @@ export function mergeIntoContent(input: RestaurantInput, ai: any): RestaurantCon
     hidden_sections: [],
     social_links: socialOf(input),
     links: { reviews_url: input.social_proof?.reviews_url || undefined },
+    // This build's look (RestaurantContent.design_rev); earlier sites keep theirs.
+    design_rev: 2,
   }
 
   return content

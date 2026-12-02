@@ -168,6 +168,16 @@ function useMotionKit() {
   return { reduce, reveal, staggerParent, staggerChild, viewport }
 }
 
+/**
+ * The look of design_rev 2 (sites built from 2026-12-02): no text under 13px.
+ * The small titles, the hero's kicker, the dish badge, the labels of «زورونا»,
+ * the reservation button in the header, the review dates and the English name
+ * under the Arabic one were drawn at 10.4 to 11.5px, under the 12px floor;
+ * Anas took 13px (sample option ب). A site built before has no design_rev
+ * and keeps its sizes: nothing already built changes.
+ */
+const REV2_CSS = '.rb-r2 .text-\\[0\\.65rem\\],.rb-r2 .text-\\[0\\.7rem\\],.rb-r2 .text-\\[0\\.72rem\\],.rb-r2 .gw-src,.rb-r2 span.truncate.uppercase[dir="ltr"]{font-size:13px!important}'
+
 export default function RestaurantPreview({
   content: contentIn,
   presetId = 'onyx',
@@ -240,10 +250,11 @@ export default function RestaurantPreview({
   // on «onyx» with light colours of its own is a light site (it drew a black
   // bar under a dark name before, 2026-11-29).
   const isDark = luminance(rgbOf(c.background) || [10, 10, 12]) < 0.18
+  const rev2 = (content.design_rev ?? 0) >= 2
 
   return (
     <div
-      className={className}
+      className={[className, rev2 && 'rb-r2'].filter(Boolean).join(' ') || undefined}
       dir="rtl"
       style={{
         ...cssVars,
@@ -253,6 +264,7 @@ export default function RestaurantPreview({
         minHeight: '100%'
       }}
     >
+      {rev2 && <style dangerouslySetInnerHTML={{ __html: REV2_CSS }} />}
       <FontPreload />
       <TopBar content={content} isDark={isDark} />
       <NavBar content={content} isDark={isDark} view={view} setView={setView} />

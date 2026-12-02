@@ -1,0 +1,72 @@
+[
+ {
+  "id": "zyda-nagwa",
+  "url": "https://nagwa-kw.zyda.com/ar",
+  "facts": {
+   "name": "نقوه",
+   "latin": "Nagwa",
+   "phone": "+965 1803 060",
+   "address": "شارع 108، حولي",
+   "city": "حولي"
+  }
+ },
+ {
+  "id": "zyda-letsmeat",
+  "url": "https://order.letsmeat-kw.com/ar",
+  "facts": {
+   "name": "Let's Meat Butchery",
+   "latin": "Let's Meat",
+   "phone": "+965 2228 8187",
+   "address": "62 Shuwaikh Industrial",
+   "area": "شويخ الصناعية 3",
+   "city": "الشويخ الصناعية"
+  }
+ },
+ {
+  "id": "zyda-caboria",
+  "url": "https://www.caboriakw.com/ar",
+  "facts": {
+   "name": "كابوريا الرقعي",
+   "latin": "Caboria",
+   "phone": "+965 1840 444",
+   "address": "قسيمة ١٥١٦",
+   "area": "الرقعي",
+   "city": "محافظة الفروانية"
+  }
+ },
+ {
+  "id": "zyda-saladcreations",
+  "url": "https://saladcreationskw.com/ar",
+  "facts": {
+   "name": "Salad Creations (KIPCO Tower)",
+   "latin": "Salad Creations",
+   "phone": "+965 9746 5194",
+   "address": "M2 Block، برج كيبكو، 5 Khalid Ibn Al Waleed St، مدينة الكويت",
+   "area": "شرق",
+   "city": "مدينة الكويت"
+  }
+ },
+ {
+  "id": "zyda-lenotre",
+  "url": "https://www.lenotrecafekw.com/ar",
+  "facts": {
+   "name": "LENOTRE PARIS",
+   "latin": "Lenôtre Café",
+   "phone": "+965 2224 4855",
+   "address": "Marina Mall, شارع سالم المبارك، السالمية",
+   "city": "السالمية"
+  }
+ },
+ {
+  "id": "zyda-bartone",
+  "url": "https://orderbartone.com/ar",
+  "facts": {
+   "name": "بارتون شرق",
+   "latin": "Bartone",
+   "phone": "+965 555 54720",
+   "address": "الوطنية للإتصالات، شارع أحمد الجابر، مدينة الكويت",
+   "area": "شرق",
+   "city": "مدينة الكويت"
+  }
+ }
+]

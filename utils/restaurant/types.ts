@@ -211,6 +211,15 @@ export type RestaurantContent = {
   typography_preset?: string
 
   /**
+   * Which revision of the template's look a site was built on. The generator
+   * stamps every new build; a site saved before has none and keeps the look
+   * it was built with (Anas 2026-12-02: sites already built are never
+   * changed). 2 = no text under 13px: the small titles, the line under the
+   * name, the reservation button, the review dates (sample option ب).
+   */
+  design_rev?: number
+
+  /**
    * Per-token colour overrides layered on top of the colour preset.
    * Any missing key falls back to the preset's value.
    */

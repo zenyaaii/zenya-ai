@@ -195,6 +195,13 @@ buildable template (services, wellness, restaurant; storefront is «قريبًا
 select slug from themes where is_published and slug is not null and template_type in ('services','wellness','restaurant');
 ```
 
+`npm run qa:weekly` (`scripts/qa/weekly.mjs`) does all of it in one go: that
+list, the six Zyda sites in `scripts/qa/targets/zyda.json`, both runs, then
+the publish (`--source scheduled`). It is free (page visits only) and takes
+about half an hour for 110 sites. A scheduled cloud session runs it every
+week (Anas, 2026-12-02); `--limit 3 --dry` tries it on three sites without
+publishing.
+
 ## The paid run: real links, the final button pressed
 
 Two scripts do what the agent never does: they paste a real business's links

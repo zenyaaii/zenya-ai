@@ -22,6 +22,8 @@ const DEMO: RestaurantContent = {
     ],
     reviews: RESTAURANT_MOCK_CONTENT.reviews.testimonials.map((t) => ({ name: t.name, rating: t.rating, text: t.text })),
   },
+  // and the look a new build gets (no text under 13px, 2026-12-02)
+  design_rev: 2,
 }
 
 export default function RestaurantDemoPage() {
