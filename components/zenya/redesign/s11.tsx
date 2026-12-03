@@ -24,6 +24,7 @@ import {
 import { Root, Header, Vid, Stars, FooterLinks, Contact, Socials, MarkDots, Check, Plus, Laptop, Phone, Browser } from './base'
 import S11AuthBridge from './S11AuthBridge'
 import S11Session from './S11Session'
+import LaunchBar from './LaunchBar'
 import S11PortalBridge from './S11PortalBridge'
 import { CSS as S1_CSS } from './s1'
 import {
@@ -730,7 +731,7 @@ function Page({ hero }: { hero: 'a' | 'b' }) {
   const row = [...REVIEWS, ...REVIEWS]
   return (
     <Root id="s1 s11" mode="dark" css={S1_CSS + CSS}>
-      <Header dots /><S11Session />
+      <LaunchBar /><Header dots /><S11Session />
       {hero === 'a' ? <HeroA /> : <HeroB />}
 
       {/* Hidden at Anas's request (11-01): no approved reviews yet. Flip SHOW_REVIEWS when there are. */}
@@ -851,7 +852,7 @@ export function Pricing() {
   const pos = (id: string) => (id === 'review' ? 1 : id === 'free-domain' ? 0 : 2)
   return (
     <Root id="s1 s11" mode="dark" css={S1_CSS + CSS}>
-      <Header dots /><S11Session />
+      <LaunchBar /><Header dots /><S11Session />
       <section className="s1-pr">
         <Sky />
         <div className="s1-prword" aria-hidden>الأسعار</div>
@@ -977,7 +978,7 @@ function TileBody({ t, lead, soon }: { t: (typeof TEMPLATE_META)[number]; lead?:
 export function Templates() {
   return (
     <Root id="s1 s11" mode="dark" css={S1_CSS + CSS}>
-      <Header dots /><S11Session />
+      <LaunchBar /><Header dots /><S11Session />
       <section className="s11-ph">
         <Sky />
         <div className="wrap s11-phg">
@@ -1036,7 +1037,7 @@ export function ContactPage({ initialTopic = 'support' }: { initialTopic?: 'supp
   const done = Object.fromEntries(CONTACT.topics.map((t) => [t.id, t.done]))
   return (
     <Root id="s1 s11" mode="dark" css={S1_CSS + CSS}>
-      <Header dots /><S11Session />
+      <LaunchBar /><Header dots /><S11Session />
       <section className="s11-ph">
         <Sky />
         <div className="wrap s11-say">
@@ -1188,7 +1189,7 @@ export function Login({ mode = 'signin', next = '/dashboard' }: { mode?: AccessM
   return (
     <Root id="s1 s11" mode="dark" css={S1_CSS + CSS}>
       <S11AuthBridge next={next} />
-      <Header dots /><S11Session />
+      <LaunchBar /><Header dots /><S11Session />
       <section className="s11-dwrap">
         <Sky />
         <div className="wrap">
