@@ -13,7 +13,7 @@ import { getServicePreset } from '@/utils/services/presets'
 import { splitBrandName } from '@/utils/services/brand-name'
 import { mobileOf } from '@/utils/links-first'
 import { readableTone } from '@/utils/colour'
-import { getTypographyPreset } from '@/utils/theme-editor-typography'
+import { getTypographyPreset, buildGoogleFontsUrl } from '@/utils/theme-editor-typography'
 import BookingForm from '@/components/site/BookingForm'
 import NicheView from './NicheView'
 import { isNicheKind } from '@/utils/services/kinds'
@@ -201,6 +201,7 @@ function GeneralServices({
         style={{ ...cssVars, background: 'var(--sv-bg)', color: 'var(--sv-text)', fontFamily: 'var(--sv-body-font)', minHeight: '100%' }}
       >
         <FontPreload />
+        {typo && <link rel="stylesheet" href={buildGoogleFontsUrl([typo])} />}
         <Header />
 
         <main>

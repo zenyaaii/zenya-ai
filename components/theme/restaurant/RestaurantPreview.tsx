@@ -189,6 +189,7 @@ export default function RestaurantPreview({
     ? getTypographyPreset(content.typography_preset)
     : null
 
+  const arabicType    = !!typoPreset?.id.startsWith('ar-')
   const headingFont   = typoPreset?.heading_font   ?? preset.heading_font
   const bodyFont      = typoPreset?.body_font      ?? preset.body_font
   const headingWeight = typoPreset?.heading_weight ?? 500
@@ -230,10 +231,11 @@ export default function RestaurantPreview({
         '--rb-heading-font': headingFont,
         '--rb-body-font': bodyFont,
         '--rb-heading-weight': String(headingWeight),
+        '--rb-hero-weight': String(arabicType ? headingWeight : 500),
         '--rb-heading-leading': String(headingLead),
         '--rb-body-weight': String(bodyWeight),
       }) as React.CSSProperties,
-    [c, headingFont, bodyFont, headingWeight, headingLead, bodyWeight]
+    [c, headingFont, bodyFont, headingWeight, headingLead, bodyWeight, arabicType]
   )
 
   // Night or day is the page's own colour, not the preset's name: a site saved
@@ -602,7 +604,9 @@ function Hero({ content, isDark }: { content: RestaurantContent; isDark: boolean
               fontFamily: 'var(--rb-heading-font)',
               color: '#ffffff',
               lineHeight: 1.0,
-              fontWeight: 500,
+              // The Arabic pairs (2026-12-03) set the hero in their own weight;
+              // every older site keeps the 500 it was built with.
+              fontWeight: 'var(--rb-hero-weight, 500)' as any,
               whiteSpace: 'pre-line',
               textShadow: '0 2px 40px rgba(0,0,0,0.35)'
             }}

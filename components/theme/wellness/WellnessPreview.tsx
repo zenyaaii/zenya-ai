@@ -5,7 +5,7 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { Icon } from '@/components/icons'
 import type { WellnessContent, WellnessTreatment, WellnessTeamMember, WellnessTestimonial, WellnessFaqItem, WellnessTimetableSlot } from '@/utils/wellness/types'
 import { getWellnessPreset } from '@/utils/wellness/presets'
-import { getTypographyPreset } from '@/utils/theme-editor-typography'
+import { getTypographyPreset, buildGoogleFontsUrl } from '@/utils/theme-editor-typography'
 import BookingForm from '@/components/site/BookingForm'
 import { useBookingContext } from '@/components/site/BookingContext'
 
@@ -161,6 +161,7 @@ export default function WellnessPreview({
       }}
     >
       <FontPreload />
+      {typo && <link rel="stylesheet" href={buildGoogleFontsUrl([typo])} />}
       <NavBar content={content} isDark={isDark} view={view} setView={setView} />
 
       {view === 'home' && (

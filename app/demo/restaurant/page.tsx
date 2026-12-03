@@ -7,11 +7,14 @@ import { RESTAURANT_PRESETS } from '@/utils/restaurant/presets'
 import type { RestaurantContent, RestaurantStylePresetId } from '@/utils/restaurant/types'
 import DemoPresetSwitcher from '@/components/DemoPresetSwitcher'
 import { BookingProvider } from '@/components/site/BookingContext'
+import { ARABIC_TYPE_DEFAULT } from '@/utils/theme-editor-typography'
 
 // The demo shows what a generated site shows: the booking form (drawn as on a
 // live site, never sent) and the moving wall of photos and reviews.
 const DEMO: RestaurantContent = {
   ...RESTAURANT_MOCK_CONTENT,
+  // The demo opens on the fonts a new restaurant site starts on (2026-12-03).
+  typography_preset: ARABIC_TYPE_DEFAULT.restaurant,
   reservations: { ...RESTAURANT_MOCK_CONTENT.reservations, provider: { type: 'form' } },
   // A built site carries the owner's mobile for WhatsApp (2026-12-01): the phone's call bar shows it.
   social_links: { ...RESTAURANT_MOCK_CONTENT.social_links, whatsapp: '+966 55 555 0140' },

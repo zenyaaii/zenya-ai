@@ -17,6 +17,7 @@
  * stays editable in the editor, and the colours go to content.color_overrides.
  */
 
+import { ARABIC_TYPE_DEFAULT } from "@/utils/theme-editor-typography"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { generateErrorText } from '@/lib/generate-error'
 import { ratingOf } from '@/lib/rating'
@@ -902,7 +903,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
           primaryColor: (ownColors || preset.colors).accent,
           secondaryColor: (ownColors || preset.colors).secondary || (ownColors || preset.colors).accent,
           content: {
-            business_type: "restaurant", style_preset: form.style_preset, restaurant: genJson.content, input: payload,
+            business_type: "restaurant", style_preset: form.style_preset, typography_preset: ARABIC_TYPE_DEFAULT.restaurant, restaurant: genJson.content, input: payload,
             ...(ownColors ? { color_overrides: ownColors } : {}),
             meta: { links_first: true, instagram: form.instagram.trim() || undefined, checked: form.checked, scrape_issue: form.scrape_issue.trim() || undefined },
           },

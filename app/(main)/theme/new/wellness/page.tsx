@@ -1,5 +1,6 @@
 "use client"
 
+import { ARABIC_TYPE_DEFAULT } from '@/utils/theme-editor-typography'
 import KindPicker from '@/components/zenya/build/KindPicker'
 import { isLiveKind } from '@/utils/services/kinds'
 import { useEffect, useState } from 'react'
@@ -454,7 +455,7 @@ function WellnessWizard({ niche: startNiche, onBack }: { niche?: string; onBack?
           images: form.space_image_urls.filter(Boolean),
           primaryColor: preset.colors.primary,
           secondaryColor: preset.colors.accent,
-          content: { business_type: 'wellness', style_preset: form.style_preset, wellness: genJson.content, input: payload },
+          content: { business_type: 'wellness', style_preset: form.style_preset, typography_preset: ARABIC_TYPE_DEFAULT.wellness, wellness: genJson.content, input: payload },
         }),
       })
       const saveJson = await saveRes.json()

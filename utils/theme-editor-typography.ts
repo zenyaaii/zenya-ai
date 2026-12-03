@@ -44,6 +44,38 @@ export type TypographyPreset = {
  * ─────────────────────────────────────────────────────────────────────── */
 
 export const TYPOGRAPHY_PRESETS: TypographyPreset[] = [
+  // ── Arabic faces (Anas, 2026-12-03) ─────────────────────────────────
+  // Every older preset below is a Latin face with no Arabic letters, so an
+  // Arabic heading set in it falls back to the phone's own font. These three
+  // carry Arabic, and are what a NEW restaurant, services or wellness site
+  // starts on (ARABIC_TYPE_DEFAULT). Sites built before keep their fonts.
+  {
+    id: 'ar-amiri',
+    name: 'أميري',
+    vibe: 'نسخ كلاسيكي للعناوين، ونص حديث واضح',
+    mood: 'classic',
+    heading_font: '"Amiri", "Times New Roman", serif',
+    body_font: '"IBM Plex Sans Arabic", system-ui, sans-serif',
+    heading_weight: 700,
+  },
+  {
+    id: 'ar-kufi',
+    name: 'نوتو كوفي',
+    vibe: 'كوفي متين يوحي بالثقة والترتيب',
+    mood: 'modern',
+    heading_font: '"Noto Kufi Arabic", system-ui, sans-serif',
+    body_font: '"IBM Plex Sans Arabic", system-ui, sans-serif',
+    heading_weight: 700,
+  },
+  {
+    id: 'ar-amiri-soft',
+    name: 'أميري الخفيف',
+    vibe: 'هادئ وراقٍ، مع نص ناعم',
+    mood: 'luxury',
+    heading_font: '"Amiri", "Times New Roman", serif',
+    body_font: '"Almarai", system-ui, sans-serif',
+    heading_weight: 400,
+  },
   // ── Editorial / luxury serifs ─────────────────────────────────────────
   {
     id: 'maison',
@@ -318,6 +350,11 @@ export const TYPOGRAPHY_PRESETS: TypographyPreset[] = [
 
 export const DEFAULT_TYPOGRAPHY_PRESET_ID = 'maison'
 
+/** The font pair a NEW site of each template starts on (Anas, 2026-12-03).
+    Written into content.typography_preset when the site is created, so a site
+    built before this keeps the fonts it was built with. */
+export const ARABIC_TYPE_DEFAULT = { restaurant: 'ar-amiri', services: 'ar-kufi', wellness: 'ar-amiri-soft' } as const
+
 export function getTypographyPreset(id?: string): TypographyPreset {
   if (!id) return TYPOGRAPHY_PRESETS[0]
   return TYPOGRAPHY_PRESETS.find((p) => p.id === id) ?? TYPOGRAPHY_PRESETS[0]
@@ -368,6 +405,10 @@ const GOOGLE_FAMILIES: Record<string, string> = {
   'JetBrains Mono':       'JetBrains+Mono:wght@400;500;600;700',
   'IBM Plex Mono':        'IBM+Plex+Mono:wght@400;500;600;700',
   'IBM Plex Sans':        'IBM+Plex+Sans:wght@400;500;600;700',
+  'Amiri':                'Amiri:wght@400;700',
+  'IBM Plex Sans Arabic': 'IBM+Plex+Sans+Arabic:wght@300;400;500;600;700',
+  'Noto Kufi Arabic':     'Noto+Kufi+Arabic:wght@500;600;700;800',
+  'Almarai':              'Almarai:wght@300;400;700',
 }
 
 /** Extract the first quoted family name from a CSS font-family string. */

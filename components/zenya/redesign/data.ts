@@ -171,8 +171,8 @@ export const TEMPLATE_META = [
   { id: 'lookbook', label: 'أزياء', name: 'موقع أزياء ولوك بوك', tag: 'أزياء · ملابس · علامة', sections: 11, presets: 4, page: '/templates/fashion-lookbook', demo: '/templates/fashion-lookbook/demo', build: '/theme/new/lookbook' , soon: true },
   { id: 'collective', label: 'تشكيلة', name: 'متجر بمنتجات متعددة', tag: 'كتالوج · منتجات متعددة', sections: 10, presets: 4, page: '/templates/online-store', demo: '/templates/online-store/demo', build: '/theme/new/collective' , soon: true },
   { id: 'studio', label: 'ستوديو', name: 'موقع علامة تجارية وقصة', tag: 'قصة علامة · تحرير', sections: 12, presets: 4, page: '/templates/brand-story', demo: '/templates/brand-story/demo', build: '/theme/new/studio' , soon: true },
-  { id: 'services', label: 'خدمات', name: 'موقع خدمات', tag: 'خدمات محلية · حِرف', sections: 13, presets: 4, page: '/templates/services', demo: '/templates/services/demo', build: '/theme/new/services' },
-  { id: 'wellness', label: 'عافية', name: 'موقع مركز عافية', tag: 'سبا · يوغا · عافية', sections: 12, presets: 3, page: '/templates/wellness', demo: '/templates/wellness/demo', build: '/theme/new/wellness' },
+  { id: 'services', label: 'خدمات', name: 'موقع خدمات', tag: 'خدمات محلية · حِرف', sections: 13, presets: 4, page: '/templates/services', demo: '/demo/barber', build: '/theme/new/services' },
+  { id: 'wellness', label: 'عافية', name: 'موقع مركز عافية', tag: 'سبا · يوغا · عافية', sections: 12, presets: 3, page: '/templates/wellness', demo: '/demo/gym-site', build: '/theme/new/wellness' },
 ] as const
 /** Templates on the new build system (Anas, 2026-11-14). The rest are «قريبًا»
     with a «نبّهني» button until they are rebuilt. */
