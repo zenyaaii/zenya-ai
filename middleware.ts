@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { updateSession } from '@/utils/supabase/middleware'
 import { DASHBOARD_HOST, dashboardPortalPath, hasDashboardPrefix } from '@/lib/portal-urls'
+import { INDEXNOW_KEY, INDEXNOW_KEY_PATH } from '@/lib/indexnow-key'
 import { LEGACY_DOMAIN, ROOT_DOMAIN, SITE_URL, isLegacyHost, isRootDomainHost, rootHostFor, siteUrl } from '@/lib/domain'
 
 const APEX = ROOT_DOMAIN
@@ -272,6 +273,16 @@ export async function middleware(request: NextRequest) {
   // whether the document is English (/en/*) or Arabic.
   const forwardedHeaders = new Headers(request.headers)
   forwardedHeaders.set('x-pathname', pathname)
+
+  // ---- IndexNow key file ----------------------------------------------------
+  // Bing checks it at the root of every host we ping for: beynoun.com, each
+  // slug.beynoun.com and each live custom domain. Answered here, before any
+  // redirect or customer-site rewrite, so it is the same file everywhere.
+  if (pathname === INDEXNOW_KEY_PATH) {
+    return new NextResponse(INDEXNOW_KEY, {
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' },
+    })
+  }
 
   // ---- RATE LIMIT (paid endpoints) ---------------------------------------
   if (
