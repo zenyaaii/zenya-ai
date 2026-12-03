@@ -145,6 +145,12 @@ type Props = {
 // transform/opacity only, 30-50ms stagger, and full prefers-reduced-motion respect.
 const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1]
 
+const HERO_IN_CSS = `@keyframes rbHeroIn{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+.rb-hero-in>div,.rb-hero-in>h1,.rb-hero-in>p{animation:rbHeroIn .5s cubic-bezier(.22,1,.36,1) both}
+.rb-hero-in>:nth-child(2){animation-delay:.04s}.rb-hero-in>:nth-child(3){animation-delay:.1s}
+.rb-hero-in>:nth-child(4){animation-delay:.16s}.rb-hero-in>:nth-child(5){animation-delay:.22s}
+@media (prefers-reduced-motion:reduce){.rb-hero-in>div,.rb-hero-in>h1,.rb-hero-in>p{animation:none}}`
+
 function useMotionKit() {
   const reduce = useReducedMotion()
 
@@ -552,7 +558,7 @@ function NavBar({ content, isDark, view, setView }: { content: RestaurantContent
 }
 
 function Hero({ content, isDark }: { content: RestaurantContent; isDark: boolean }) {
-  const { reduce, staggerParent, staggerChild } = useMotionKit()
+  const { reduce } = useMotionKit()
   const ref = useRef<HTMLElement>(null)
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] })
   const imageY = useTransform(scrollYProgress, [0, 1], ['0%', reduce ? '0%' : '18%'])
@@ -592,23 +598,24 @@ function Hero({ content, isDark }: { content: RestaurantContent; isDark: boolean
       </motion.div>
       <Container className="relative w-full pb-24 pt-32 md:pb-28">
         <motion.div
-          className="max-w-3xl"
+          className="rb-hero-in max-w-3xl"
           style={{ y: contentY, opacity: contentOpacity }}
-          variants={staggerParent}
-          initial="hidden"
-          animate="show"
         >
+          {/* The rise runs in CSS from the first paint, not after hydration:
+              framer's initial="hidden" kept the headline invisible until every
+              script had loaded (~8s on a slow phone). Same 22px / 0.5s / 60ms
+              stagger as staggerChild. */}
+          <style>{HERO_IN_CSS}</style>
           {/* Eyebrow with an accent hairline — one refined kicker, not a stacked label. */}
           {content.hero.eyebrow ? (
-          <motion.div variants={staggerChild} className="mb-8 flex items-center gap-3">
+          <div className="mb-8 flex items-center gap-3">
             <span className="h-px w-10" style={{ background: 'var(--rb-secondary)' }} />
             <span className="text-[0.72rem] uppercase" style={{ color: 'var(--rb-secondary)', fontWeight: 500, textShadow: '0 1px 10px rgba(0,0,0,0.65)' }}>
               {content.hero.eyebrow}
             </span>
-          </motion.div>
+          </div>
           ) : null}
-          <motion.h1
-            variants={staggerChild}
+          <h1
             className="mb-8 text-6xl md:text-8xl lg:text-[6.5rem]"
             style={{
               fontFamily: 'var(--rb-heading-font)',
@@ -620,15 +627,14 @@ function Hero({ content, isDark }: { content: RestaurantContent; isDark: boolean
             }}
           >
             {content.hero.headline}
-          </motion.h1>
-          <motion.p
-            variants={staggerChild}
+          </h1>
+          <p
             className="text-base md:text-lg max-w-xl mb-10"
             style={{ color: 'rgba(255,255,255,0.85)', lineHeight: 1.65 }}
           >
             {content.hero.subheadline}
-          </motion.p>
-          <motion.div variants={staggerChild} className="flex flex-wrap items-center gap-4">
+          </p>
+          <div className="flex flex-wrap items-center gap-4">
             <motion.a
               href="#reservations"
               className="inline-flex items-center px-8 py-4 text-[0.78rem] uppercase"
@@ -649,7 +655,7 @@ function Hero({ content, isDark }: { content: RestaurantContent; isDark: boolean
             >
               {content.hero.secondary_cta}
             </motion.a>
-          </motion.div>
+          </div>
         </motion.div>
       </Container>
     </section>
