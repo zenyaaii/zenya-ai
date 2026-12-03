@@ -1,5 +1,6 @@
 import type Stripe from 'stripe'
 import { stripe } from './stripe'
+import { getLaunchOffer } from './launch-offer'
 
 const EUR_COUNTRIES = new Set([
   'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR',
@@ -96,6 +97,25 @@ export async function createCheckoutSession(opts: {
       mode: 'payment',
       payment_intent_data: {
         metadata: { user_id: opts.userId, plan: opts.plan },
+      },
+    })
+  }
+
+  // Launch offer: Starter free for life for the first 50. The coupon is
+  // applied for them, so they type no code; Stripe refuses discounts together
+  // with allow_promotion_codes, so that flag goes off for these sessions.
+  // A $0 checkout asks for no card.
+  const launch = opts.plan === 'starter' ? await getLaunchOffer() : null
+  if (launch?.open && launch.coupon) {
+    const { allow_promotion_codes: _codes, ...common } = baseCommon
+    return stripe.checkout.sessions.create({
+      ...common,
+      mode: 'subscription',
+      discounts: [{ coupon: launch.coupon }],
+      payment_method_collection: 'if_required',
+      metadata: { ...common.metadata, launch_offer: '1' },
+      subscription_data: {
+        metadata: { user_id: opts.userId, plan: opts.plan, launch_offer: '1' },
       },
     })
   }

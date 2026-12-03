@@ -26,6 +26,7 @@ import { Root, Header } from './base'
 import { CSS as S1_CSS } from './s1'
 import { S11_CSS, Footer, Sky } from './s11'
 import S11Session from './S11Session'
+import LaunchBar from './LaunchBar'
 import { dashFont } from '@/components/app/dash-font'
 import { MARKETING_CSS } from '../chrome/marketing'
 import { PARTS_CSS } from '../chrome/parts-css'
@@ -134,7 +135,7 @@ root.querySelectorAll('[data-reveal]:not([data-in])').forEach(function(el){io.ob
 export function LaylFrame({ children, css = '', word }: { children: ReactNode; css?: string; word?: string }) {
   return (
     <Root id={'s1 s11 ly ' + dashFont.variable} mode="dark" css={S1_CSS + S11_CSS + css + LAYL_CSS}>
-      <Header dots /><S11Session />
+      <LaunchBar /><Header dots /><S11Session />
       <div className="ly-top" aria-hidden>
         <Sky />
         {word ? <div className="ly-word">{word}</div> : null}
