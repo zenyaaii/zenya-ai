@@ -88,6 +88,10 @@ export type RestaurantContent = {
     tagline: string
     city: string
     neighborhood?: string
+    /** The kind the owner picked when the site was built (RestaurantTypeId:
+     *  'cafe', 'dessert'…). Names the place in the call bar («اتصل بالمقهى»).
+     *  Sites built before 2026-12-03 have none and keep «اتصل بالمطعم». */
+    type?: string
   }
   hero: {
     eyebrow: string

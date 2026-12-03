@@ -78,6 +78,13 @@ function LatinName({ latin, at }: { latin?: string; at: 'nav' | 'foot' }) {
  * tells the site's floating parts (the WhatsApp button, the cookie note, the
  * free plan's badge) to sit above it.
  */
+/** How the call bar names the place: a café is not a restaurant (Anas, 2026-12-03). */
+function placeOf(type?: string): string {
+  if (type === 'cafe' || type === 'coffee_takeaway' || type === 'brunch') return 'بالمقهى'
+  if (type === 'bakery' || type === 'dessert') return 'بالمحل'
+  return 'بالمطعم'
+}
+
 function CallBar({ content, isDark }: { content: RestaurantContent; isDark: boolean }) {
   const phone = content.hours_location?.phone
   const wa = content.social_links?.whatsapp ? normaliseWhatsapp(content.social_links.whatsapp) : ''
@@ -97,7 +104,7 @@ function CallBar({ content, isDark }: { content: RestaurantContent; isDark: bool
         <div className="grid gap-2 px-4 py-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {phone ? (
             <a href={`tel:${telOf(phone)}`} className="inline-flex min-h-[48px] items-center justify-center gap-2 text-[0.88rem]" style={{ background: 'var(--rb-accent)', color: 'var(--rb-on-accent)', fontWeight: 600 }}>
-              <PhoneIcon /> {cols === 3 ? 'اتصل' : 'اتصل بالمطعم'}
+              <PhoneIcon /> {cols === 3 ? 'اتصل' : `اتصل ${placeOf(content.brand.type)}`}
             </a>
           ) : null}
           {wa ? (

@@ -316,7 +316,8 @@ export function mergeIntoContent(input: RestaurantInput, ai: any): RestaurantCon
       cuisine: input.brand.cuisine,
       tagline: String(ai?.hero?.subheadline || neutralLine),
       city: input.brand.city,
-      neighborhood: input.brand.neighborhood
+      neighborhood: input.brand.neighborhood,
+      ...(input.brand.restaurant_type ? { type: input.brand.restaurant_type } : {})
     },
     hero: {
       eyebrow: unlessRatingClaim(String(ai?.hero?.eyebrow || neutralLine), neutralLine, owner),
