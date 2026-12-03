@@ -1,4 +1,5 @@
 import { AiClient, aiKey } from '@/lib/ai-client'
+import { ARABIC_TYPE_DEFAULT } from '@/utils/theme-editor-typography'
 import { AI_MODEL } from '@/lib/ai'
 import { logAiUsage } from '@/lib/ai-usage'
 import { validateSlug } from '@/lib/slug'
@@ -502,7 +503,8 @@ export async function buildLeadSite(lead: Lead & { status?: string | null; site?
   const { data, error } = await serviceClient().from('themes').insert({
     user_id: ownerId, template_type: kind, product_name: (input as any).brand.name,
     primary_color: colors[0], secondary_color: colors[1], images: [],
-    content: JSON.parse(JSON.stringify({ business_type: kind, style_preset: preset, [kind]: content, input, ...wrapper })),
+    // A new lead site starts on its template's Arabic fonts (2026-12-03); a rebuild above keeps the old site's.
+    content: JSON.parse(JSON.stringify({ business_type: kind, style_preset: preset, typography_preset: ARABIC_TYPE_DEFAULT[kind], [kind]: content, input, ...wrapper })),
     slug, is_published: true, status: 'published', published_url: url, published_at: new Date().toISOString(),
   }).select('id').single()
   if (error || !data) throw new BuildError('publish', error?.message || 'insert failed')

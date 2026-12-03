@@ -20,7 +20,9 @@ export const KINDS: Record<'services' | 'restaurant' | 'wellness', { template: s
     kinds: [
       { id: 'barber', name: 'صالون حلاقة', hint: 'الحلاقون، القصّات، المواعيد' },
       { id: 'car', name: 'ورشة سيارات', hint: 'الإصلاح، المدة، الضمان' },
-      { id: 'photo', name: 'استوديو تصوير', hint: 'المعرض، الباقات' },
+      // Photo studio hidden for now (Anas, 2026-12-03: «ما عليك من التصوير، هذه بعدين»).
+      // Its build path, demo and editor stay in the tree; put this line back to offer it.
+      // { id: 'photo', name: 'استوديو تصوير', hint: 'المعرض، الباقات' },
       { id: 'other', name: 'خدمة أخرى', hint: 'سباكة، تكييف، تنظيف، وغيرها' },
     ],
   },

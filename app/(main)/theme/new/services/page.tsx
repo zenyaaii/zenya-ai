@@ -1,5 +1,6 @@
 "use client"
 
+import { ARABIC_TYPE_DEFAULT } from '@/utils/theme-editor-typography'
 import { useEffect, useRef, useState } from 'react'
 import { ratingOf } from '@/lib/rating'
 import { useRouter } from 'next/navigation'
@@ -690,7 +691,7 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
           primaryColor: (ownColors || preset.colors).primary,
           secondaryColor: (ownColors || preset.colors).accent,
           content: {
-            business_type: 'services', style_preset: form.style_preset, services: generateJson.content, input: payload,
+            business_type: 'services', style_preset: form.style_preset, typography_preset: ARABIC_TYPE_DEFAULT.services, services: generateJson.content, input: payload,
             ...(ownColors ? { color_overrides: ownColors } : {}),
             meta: { links_first: true, checked: form.checked, scrape_issue: form.scrape_issue.trim() || undefined, links_read: { google: gState, instagram: igState } },
             ...(form.google?.place_id ? { google: { place_id: form.google.place_id, rating: form.google.rating, count: form.google.count } } : {}),
