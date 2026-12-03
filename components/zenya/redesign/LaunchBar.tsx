@@ -13,6 +13,7 @@
  * var is unset. Sits above <Header> inside a «ليل» root (.rd).
  */
 import { useEffect, useRef, useState } from 'react'
+import { useLaunchOffer } from './useLaunchOffer'
 
 const CSS = `
 .lb,.lb *{box-sizing:border-box}
@@ -43,18 +44,9 @@ const CSS = `
 `
 
 export default function LaunchBar() {
-  const [open, setOpen] = useState(false)
+  const open = useLaunchOffer()
   const [out, setOut] = useState(false)
   const outRef = useRef(false)
-
-  useEffect(() => {
-    let live = true
-    fetch('/api/launch-offer')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (live && d?.open) setOpen(true) })
-      .catch(() => {})
-    return () => { live = false }
-  }, [])
 
   useEffect(() => {
     if (!open) return

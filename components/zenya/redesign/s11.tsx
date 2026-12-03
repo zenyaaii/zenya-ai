@@ -25,6 +25,7 @@ import { Root, Header, Vid, Stars, FooterLinks, Contact, Socials, MarkDots, Chec
 import S11AuthBridge from './S11AuthBridge'
 import S11Session from './S11Session'
 import LaunchBar from './LaunchBar'
+import StarterCard from './StarterCard'
 import S11PortalBridge from './S11PortalBridge'
 import { CSS as S1_CSS } from './s1'
 import {
@@ -863,16 +864,7 @@ export function Pricing() {
           </div>
           <div className="s1-cards">
             <div className="s11-orbs" aria-hidden><i className="o1" /><i className="o2" /><i className="o3" /></div>
-            {PLANS.map((p, i) => (
-              <article key={p.id} className={'s1-card glass' + (p.id === 'starter' ? ' hi' : '')} data-r style={{ ['--i' as string]: i }}>
-                <p className="nm"><span>{p.name}</span>{'badge' in p && p.badge ? <span className="badge">{p.badge}</span> : null}</p>
-                <p className="amt"><span className="ltr">{p.amount}</span><small>{p.per}</small></p>
-                <p className="sub">{p.sub}</p>
-                <ul>{p.features.map((f) => <li key={f}><Check strokeWidth={2.4} />{f}</li>)}</ul>
-                <a className="btn" href={p.href}>{p.cta}</a>
-                <p className="ft">{p.foot}</p>
-              </article>
-            ))}
+            {PLANS.map((p, i) => <StarterCard key={p.id} p={p} i={i} />)}
           </div>
         </div>
       </section>
