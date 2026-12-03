@@ -6,6 +6,7 @@ import { extractGscToken } from '@/lib/seo'
 import {
   addSite, getValidAccessToken, getVerificationToken, submitSitemap, verifySite,
 } from '@/lib/gsc'
+import { customerSiteUrls, pingIndexNow } from '@/lib/indexnow'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -30,6 +31,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
  *   3. Verify ownership (retried, since the token must be live first).
  *   4. Add the site as a URL-prefix property.
  *   5. Submit the sitemap.
+ *   6. Send the site's pages to Bing (IndexNow). Same click, no second
+ *      sign-in: Anas 2026-12-03 wants Bing tied to this button only, never
+ *      pinged on its own at publish time.
  *
  * Returns granular per-step results so the UI can tell the owner exactly what
  * happened — never a fake "done". Needs the broadened write scopes; if the
@@ -114,6 +118,15 @@ export async function POST(req: NextRequest) {
       const sm = await submitSitemap(accessToken, siteUrl, sitemapUrl)
       steps.sitemap = { ok: sm.ok, error: sm.ok ? undefined : sm.error }
     }
+  }
+
+  // 6. Bing — whatever Google answered, the owner asked to be found -------
+  try {
+    const sent = await pingIndexNow(await customerSiteUrls(theme.slug))
+    const bad = sent.find((x) => x.status === 'error' || (typeof x.status === 'number' && x.status >= 400))
+    steps.bing = { ok: sent.length > 0 && !bad, error: bad ? String(bad.status) : sent.length ? undefined : 'nothing_sent' }
+  } catch (e: any) {
+    steps.bing = { ok: false, error: String(e?.message || e) }
   }
 
   await a.from('activity_logs').insert({
