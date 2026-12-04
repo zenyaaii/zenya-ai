@@ -87,8 +87,8 @@ const PROMPT = (kind: string) => `You read a small business's OWN old website (a
 
 Rules:
 - Use ONLY what the material says. Missing → empty string or empty list. Never invent prices, dishes, years, people, places or reviews.
-- Write values in clear Modern Standard Arabic. Where the site has the same thing in Arabic and English, take the Arabic. Keep a name exactly as the business writes it.
-- menu: ${kind === 'restaurant' ? 'the menu' : 'the price list of services'}, ONLY when the material writes it out (page text, the site\'s structured data, or the attached PDF). Sections in the order given, each item with its name, price exactly as written (digits only plus decimals, no currency word), and a short description when given. At most 12 sections and 40 items per section. A menu that only appears inside a picture is NOT read here: mark that picture "menu" instead.
+- Write values in clear Modern Standard Arabic. Where the site has the same thing in Arabic and English, take the Arabic. Keep a name exactly as the business writes it. name: the business's own name only (no slogan, no city); when the site gives it in Arabic and Latin letters («ALBAIK | البيك»), the Arabic form alone.
+- menu: ${kind === 'restaurant' ? 'the menu' : 'the price list of services'}, ONLY when the material writes it out (page text, the site\'s structured data, or the attached PDF). Sections in the order given, each item with its name, price exactly as written (digits and decimals, no currency word; keep «من» before it when the site says «من 35»), and a short description when given. At most 12 sections and 40 items per section. A menu that only appears inside a picture is NOT read here: mark that picture "menu" instead.
 - currency: the currency the prices are in, as an ISO code (SAR, AED, KWD, EGP, QAR, BHD, OMR, JOD, USD…) when the site shows it, else empty.
 - about: 1–3 short sentences on who they are, from the site's own «about» words only.
 - hours: the opening hours as the site writes them, one short line; empty if not stated.

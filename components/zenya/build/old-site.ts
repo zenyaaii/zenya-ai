@@ -25,6 +25,8 @@ export type SiteFound = {
   moved_to?: string
 }
 
+const pics = (n: number) => (n === 1 ? 'صورة واحدة' : n === 2 ? 'صورتان' : `${n.toLocaleString('ar')} صور`)
+
 export const itemsOf = (m: SiteMenu | undefined) => (m || []).reduce((n, c) => n + c.items.length, 0)
 
 /** Reads the site; the failure in the owner's words. */
@@ -54,7 +56,7 @@ export function siteSummary(s: SiteFound, list = 'قائمة'): string {
   const n = itemsOf(s.menu)
   const bits = [
     n ? `${list} فيها ${n.toLocaleString('ar')} صنفًا` : s.menu_pages.length ? `صور ${list}` : '',
-    s.photos.length ? `${s.photos.length.toLocaleString('ar')} صور` : '',
+    s.photos.length ? pics(s.photos.length) : '',
     s.contact.phone ? 'الهاتف' : '',
     s.contact.email ? 'البريد' : '',
     s.hours ? 'الأوقات' : '',
@@ -71,8 +73,8 @@ export function siteRows(s: SiteFound, where: { menu?: string; photos: string; a
   const rows: { what: string; from: string; where: string }[] = []
   const n = itemsOf(s.menu)
   if (n && where.menu) rows.push({ what: `${n.toLocaleString('ar')} صنفًا بأسعارها`, from, where: where.menu })
-  else if (s.menu_pages.length && where.menu) rows.push({ what: `${s.menu_pages.length.toLocaleString('ar')} صور من قائمتك`, from, where: where.menu })
-  if (s.photos.length) rows.push({ what: `${s.photos.length.toLocaleString('ar')} صور`, from, where: where.photos })
+  else if (s.menu_pages.length && where.menu) rows.push({ what: `${pics(s.menu_pages.length)} من قائمتك`, from, where: where.menu })
+  if (s.photos.length) rows.push({ what: pics(s.photos.length), from, where: where.photos })
   if (s.contact.phone) rows.push({ what: 'الهاتف', from, where: '⁦' + s.contact.phone + '⁩' })
   if (s.contact.email) rows.push({ what: 'البريد', from, where: s.contact.email })
   if (s.hours) rows.push({ what: 'الأوقات كما في موقعك', from, where: s.hours })
