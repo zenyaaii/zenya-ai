@@ -42,6 +42,7 @@ import WizardShell, {
   AddButton, Block, Card, Chips, Field, Grid, Handoff, Hours, Input, Notice, Presets, Review, Textarea, Toggle, Uploads,
   type WizardStep,
 } from "../WizardShell"
+import { PastSiteBlock, OneBox, useOpt } from "../PastSiteSample"
 import OwnerReviewsFields, { reviewsPayload, reviewsUrlOf, validReviewsOf, type ReviewDraft, type ReviewsForm } from "../OwnerReviewsFields"
 
 /** Restaurant type chips — drives AI copy tone. Optional. */
@@ -328,6 +329,7 @@ const OWN_FROM_AR: Record<string, string> = { menu: "من قائمتك", social:
 export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?: boolean; kind?: string; onBack?: () => void }) {
   const router = useRouter()
   const { confirm, toast } = useNotify()
+  const opt = useOpt()
   const [authReady, setAuthReady] = useState(demo)
   const [userId, setUserId] = useState<string | null>(null)
   const [form, setForm] = useState<Form>(() => {
@@ -979,11 +981,12 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
       sub: `ألصق رابط ${place} على خرائط جوجل وحساب إنستغرام. نقرؤها ونملأ الأسئلة عنك: الاسم والهاتف والعنوان والأوقات والتقييمات والصور. ليس عندك روابط؟ اضغط «تخطَّ».`,
       optional: true,
       complete: true,
-      body: (
+      body: opt === "b" ? <Grid><OneBox /></Grid> : (
         <Grid>
           <Block title="خرائط جوجل" optional hint={`افتح ${place} في خرائط جوجل، اضغط «مشاركة»، وانسخ الرابط. منه نأخذ أكثر شيء.`}>
             <Input dir="ltr" aria-label={`رابط ${place} على خرائط جوجل`} value={form.map_link} onChange={(e) => { update("map_link", e.target.value); setGState("idle"); update("checked", false) }} placeholder="https://maps.app.goo.gl/…" />
           </Block>
+          {opt ? <PastSiteBlock opt={opt} /> : null}
           <Block title="إنستغرام" optional hint="نقرأ صور الحساب ونعرضها عليك في خطوة الصور لتختار منها.">
             <Input dir="ltr" aria-label="حساب إنستغرام" value={form.instagram} onChange={(e) => { update("instagram", e.target.value); setIgState("idle"); update("checked", false) }} placeholder="@yourname" />
           </Block>

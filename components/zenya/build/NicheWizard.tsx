@@ -160,6 +160,8 @@ const OWN_FROM: Record<string, string> = { menu: 'من قائمة أسعارك',
  * so pictures stay in the page and «ابنِ» saves nothing: it builds the same
  * content with the same function and opens it in the demo editor.
  */
+import { PastSiteBlock, OneBox, useOpt } from './PastSiteSample'
+
 export default function NicheWizard({ kind = 'barber', onBack, demo = false }: { kind?: NicheKind; onBack?: () => void; demo?: boolean }) {
   const k = KIND[kind]
   const bare = k.place.replace(/^ال/, '')
@@ -179,6 +181,7 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
   }
   const router = useRouter()
   const { toast, confirm } = useNotify()
+  const opt = useOpt()
   const [f, setF] = useState<Form>(() => initial(k))
   const [step, setStep] = useState(0)
   const [g, setG] = useState<GoogleFound | null>(null)
@@ -565,11 +568,12 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
       id: 'links', title: 'روابطك أولًا', optional: true,
       sub: `ألصق روابط ${mine}: خرائط جوجل، وحساباتك. نقرأها ونملأ الأسئلة عنك: الاسم والهاتف والعنوان والأوقات والتقييمات والصور. ليس عندك روابط؟ اضغط «تخطَّ» واكتبها بنفسك.`,
       complete: true,
-      body: (
+      body: opt === 'b' ? <Grid><OneBox /></Grid> : (
         <Grid>
           <Block title="خرائط جوجل" optional hint={`افتح ${mine} في خرائط جوجل، اضغط «مشاركة»، وانسخ الرابط. منه نأخذ أكثر شيء.`}>
             <Input dir="ltr" aria-label={`رابط ${k.place} على خرائط جوجل`} value={f.maps_url} onChange={(e) => { up('maps_url', e.target.value); setGState('idle'); up('checked', false) }} placeholder="https://maps.app.goo.gl/…" />
           </Block>
+          {opt ? <PastSiteBlock opt={opt} /> : null}
           <Block title="حساباتك" optional hint={`إن كان لـ${mine} حسابات. نقرأ صور إنستغرام ونعرضها عليك لتختار منها.`}>
             {tip('socials')}
             <Grid>
