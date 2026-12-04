@@ -25,6 +25,8 @@ import WizardShell, {
   AddButton, Block, Card, Field, Grid, Handoff, Input, Notice, Presets, Review, Textarea, Toggle, Uploads,
   type WizardStep,
 } from '@/components/zenya/build/WizardShell'
+import LinksBox from '@/components/zenya/build/LinksBox'
+import { readOldSite, siteRows, siteSummary, itemsOf, type SiteFound } from '@/components/zenya/build/old-site'
 
 type Form = {
   brand_name: string
@@ -119,11 +121,14 @@ type Links = {
   own_key: string
   /** «ألوان نشاطك» chosen; '' = the preset's colours. */
   own_look: '' | 'own'
+  /** His old website («موقعك السابق»), and what we read from it. */
+  website: string
+  site: SiteFound | null
 }
 
 const LINKS_BLANK: Links = {
   maps_url: '', brand_latin: '', checked: false, scrape_issue: '', google: null, google_photos: [], ig_photos: [], ig_logo: '', ig_done: false, ig_used: [],
-  hidden_photos: [], photo_why: {}, gallery_pick: [], photos_touched: false, photos_key: '', own_colors: null, own_from: '', own_key: '', own_look: '',
+  hidden_photos: [], photo_why: {}, gallery_pick: [], photos_touched: false, photos_key: '', own_colors: null, own_from: '', own_key: '', own_look: '', website: '', site: null,
 }
 
 /** The lines this wizard once wrote for him: shown on his site when untouched (paid run, 2026-11-29). */
@@ -315,6 +320,8 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
   const [gMsg, setGMsg] = useState('')
   const [igState, setIgState] = useState<Read>('idle')
   const [igMsg, setIgMsg] = useState('')
+  const [siteRun, setSiteRun] = useState<'idle' | 'busy' | 'fail'>('idle')
+  const [siteMsg, setSiteMsg] = useState('')
   const [picking, setPicking] = useState(false)
   const lookTouched = useRef(false)
 
@@ -459,11 +466,52 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
     } catch { setIgState('fail'); setIgMsg('تعذّر قراءة الحساب الآن. تابع بدونه.') }
   }
 
+  /** His old website. What fills a field fills only an empty one. */
+  async function fetchSite() {
+    if (form.website.trim().length < 4 || siteRun === 'busy') return
+    setSiteRun('busy'); setSiteMsg('')
+    const r = await readOldSite(form.website, 'services', false)
+    if (!r.ok) { setSiteRun('fail'); setSiteMsg(r.msg); return }
+    const s = r.site
+    setSiteRun('idle')
+    setForm((p) => ({
+      ...p, site: s,
+      brand_name: p.brand_name || s.name,
+      phone: p.phone || s.contact.phone,
+      whatsapp: p.whatsapp || mobileOf(s.contact.whatsapp || s.contact.phone),
+      email: p.email || s.contact.email,
+      address: p.address || s.contact.address,
+      availability: p.availability || s.hours,
+      story_brief: p.story_brief || s.about,
+      instagram: p.instagram || s.socials.instagram || '',
+      tiktok: p.tiktok || s.socials.tiktok || '',
+      snapchat: p.snapchat || s.socials.snapchat || '',
+      facebook: p.facebook || s.socials.facebook || '',
+      x: p.x || s.socials.x || '',
+      youtube: p.youtube || s.socials.youtube || '',
+      maps_url: p.maps_url || s.socials.maps || '',
+    }))
+  }
+  /** His price list from the old site into «خدماتك»: a service he has gets its price, a new one is added. */
+  function addSiteServices() {
+    setForm((p) => {
+      const list = p.services.filter((x) => x.name.trim())
+      const norm = (t: string) => t.replace(/\s+/g, ' ').trim()
+      for (const c of p.site?.menu || []) for (const it of c.items) {
+        const hit = list.find((x) => norm(x.name) === norm(it.name))
+        if (hit) { if (it.price) hit.price_from = it.price }
+        else list.push({ id: newId(), name: it.name, description: it.description, price_from: it.price, badge: '' })
+      }
+      return { ...p, services: list.length ? list : p.services }
+    })
+  }
+
   // Leaving «روابطك أولًا» reads what he pasted, as the six wizards do.
   useEffect(() => {
     if (steps[step]?.id !== 'check') return
     if (gState === 'idle' && form.maps_url.trim().length > 8) void fetchGoogle()
     if (igState === 'idle' && form.instagram.trim().length >= 2) void fetchInstagram()
+    if (!form.site && siteRun === 'idle' && form.website.trim().length >= 4) void fetchSite()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
 
@@ -471,8 +519,8 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
   // He casts the big photo, the «من نحن» photo and the gallery, turns down a
   // face, a woman, a tattoo or a poster, and reads his colours from what he
   // sorted (lib/build/pick-photos). One look, about $0.02.
-  const reading = gState === 'busy' || igState === 'busy'
-  const pickKey = [...form.google_photos, ...form.ig_photos].filter((u, i, all) => all.indexOf(u) === i).slice(0, 22).join('|')
+  const reading = gState === 'busy' || igState === 'busy' || siteRun === 'busy'
+  const pickKey = [...form.google_photos, ...form.ig_photos, ...(form.site?.photos || [])].filter((u, i, all) => all.indexOf(u) === i).slice(0, 22).join('|')
   async function pickNow(key: string) {
     setPicking(true)
     try {
@@ -496,7 +544,7 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
         const kept = [...gallery, ...p.google_photos.filter((u) => !hidden.includes(u) && !bad[u])].find((u) => u && u !== story) || ''
         const hero = (p.photos_touched && heroOk ? p.hero_image_url : '') || str(j?.hero) || (heroOk ? p.hero_image_url : '') || kept
         // His Instagram photos the photographer put in the site join it; the rest stay his to tap.
-        const igPicked = [hero, ...gallery].filter((u) => p.ig_photos.includes(u))
+        const igPicked = [hero, ...gallery].filter((u) => p.ig_photos.includes(u) || !!p.site?.photos.includes(u))
         return {
           ...p, photos_key: key, hidden_photos: hidden, photo_why: { ...p.photo_why, ...bad }, hero_image_url: hero, gallery_pick: gallery,
           ig_used: Array.from(new Set([...p.ig_used.filter((u) => !bad[u]), ...igPicked])),
@@ -558,7 +606,7 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
     .filter((u, i, all) => all.indexOf(u) === i && u !== heroSite && u !== form.team_image_url && /^https?:\/\//.test(u)).slice(0, 8)
   const ownColors = form.own_look === 'own' ? form.own_colors : null
   const g = form.google
-  const found = (gState === 'ok' && !!g) || (igState === 'ok' && form.ig_photos.length > 0)
+  const found = (gState === 'ok' && !!g) || (igState === 'ok' && form.ig_photos.length > 0) || !!form.site
 
   const validServices = form.services.filter((s) => s.name.trim().length >= 2)
   const validReviews = validReviewsOf(form.reviews)
@@ -731,6 +779,7 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
     if (form.google_photos.length) readList.push({ what: `${form.google_photos.length.toLocaleString('ar')} صور`, from: 'من جوجل', where: 'في خطوة الصور، والمصوّر يختار منها صورة الواجهة' })
   }
   if (igState === 'ok' && form.ig_photos.length) readList.push({ what: `${form.ig_photos.length.toLocaleString('ar')} صور`, from: 'من إنستغرام', where: 'في خطوة الصور، اختر منها ما تريد' })
+  if (form.site) readList.push(...siteRows(form.site, { menu: itemsOf(form.site.menu) ? 'تحت: أضفها إلى خدماتك بضغطة' : undefined, photos: 'في خطوة الصور، اختر منها ما تريد', about: 'في قصتك، عدّلها هناك' }))
   // A Google name written for search («مغسلة ملابس واشلي غسيل منفرد»), not the sign.
   const longName = gState === 'ok' && form.brand_name.trim().split(/\s+/).length >= 4
   const waNote = form.phone.trim() && !form.whatsapp.trim() && !mobileOf(form.phone)
@@ -744,25 +793,30 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
     {
       id: 'links',
       title: 'روابطك أولًا',
-      sub: 'الصق روابط نشاطك: خرائط جوجل وحساباتك. نقرؤها ونملأ الأسئلة عنك: الاسم والهاتف والعنوان والأوقات والتقييمات والصور. ليس عندك روابط؟ اضغط «تخطَّ» واكتبها بنفسك.',
+      sub: 'الصق روابط نشاطك: خرائط جوجل، وحساباتك، وموقعك السابق إن كان لك موقع. نقرؤها ونملأ الأسئلة عنك: الاسم والهاتف والعنوان والأوقات والتقييمات والصور. ليس عندك روابط؟ اضغط «تخطَّ» واكتبها بنفسك.',
       optional: true,
       complete: true,
       body: (
         <Grid>
-          <Block title="خرائط جوجل" optional hint="افتح نشاطك في خرائط جوجل، اضغط «مشاركة»، وانسخ الرابط. منه نأخذ أكثر شيء.">
-            <Input dir="ltr" aria-label="رابط نشاطك على خرائط جوجل" value={form.maps_url} onChange={(e) => { update('maps_url', e.target.value); setGState('idle'); update('checked', false) }} placeholder="https://maps.app.goo.gl/…" />
-          </Block>
-          <Block title="حساباتك" optional hint="إن كان لنشاطك حسابات. نقرأ صور إنستغرام ونعرضها عليك لتختار منها، والباقي يظهر روابط في موقعك.">
-            <Grid>
-              <Field label="إنستغرام"><Input dir="ltr" value={form.instagram} onChange={(e) => { update('instagram', e.target.value); setIgState('idle'); update('checked', false) }} placeholder="@yourbusiness" /></Field>
-              <Field label="تيك توك"><Input dir="ltr" value={form.tiktok} onChange={(e) => update('tiktok', e.target.value)} placeholder="@yourbusiness" /></Field>
-              <Field label="سناب شات"><Input dir="ltr" value={form.snapchat} onChange={(e) => update('snapchat', e.target.value)} placeholder="yourbusiness" /></Field>
-              <Field label="فيسبوك"><Input dir="ltr" value={form.facebook} onChange={(e) => update('facebook', e.target.value)} placeholder="facebook.com/yourbusiness" /></Field>
-              <Field label="إكس (تويتر)"><Input dir="ltr" value={form.x} onChange={(e) => update('x', e.target.value)} placeholder="@yourbusiness" /></Field>
-              <Field label="يوتيوب"><Input dir="ltr" value={form.youtube} onChange={(e) => update('youtube', e.target.value)} placeholder="youtube.com/@yourbusiness" /></Field>
-            </Grid>
-          </Block>
-          {form.maps_url.trim().length > 8 || form.instagram.trim().length >= 2 ? <Notice tone="accent">اضغط «التالي». نقرأ روابطك ونعرض عليك ما وجدناه لتراجعه.</Notice> : null}
+          <LinksBox
+            template="الخدمات"
+            slots={{
+              google: { value: form.maps_url, set: (v) => { update('maps_url', v); setGState('idle'); update('checked', false) } },
+              site: { value: form.website, set: (v) => { setForm((p) => ({ ...p, website: v, site: null })); setSiteRun('idle'); setSiteMsg(''); update('checked', false) } },
+              instagram: { value: form.instagram, set: (v) => { update('instagram', v); setIgState('idle'); update('checked', false) } },
+              tiktok: { value: form.tiktok, set: (v) => update('tiktok', v) },
+              snapchat: { value: form.snapchat, set: (v) => update('snapchat', v) },
+              facebook: { value: form.facebook, set: (v) => update('facebook', v) },
+              x: { value: form.x, set: (v) => update('x', v) },
+              youtube: { value: form.youtube, set: (v) => update('youtube', v) },
+            }}
+            status={{
+              google: { state: gState, note: gState === 'ok' ? 'قرأناه.' : gMsg },
+              instagram: { state: igState, note: igMsg },
+              site: { state: form.site ? 'ok' : siteRun, note: form.site ? siteSummary(form.site, 'قائمة أسعار') : siteMsg },
+            }}
+          />
+          {form.maps_url.trim().length > 8 || form.instagram.trim().length >= 2 || form.website.trim().length >= 4 ? <Notice tone="accent">اضغط «التالي». نقرأ روابطك ونعرض عليك ما وجدناه لتراجعه.</Notice> : null}
         </Grid>
       ),
     },
@@ -774,7 +828,8 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
       note: found && !form.checked ? 'أكّد أن ما جلبناه صحيح.' : 'الاسم، والفئة، والمدينة، والهاتف، والبريد مطلوبة.',
       body: (
         <Grid>
-          {reading ? <Notice tone="accent">{gState === 'busy' ? 'نقرأ خرائط جوجل… ' : ''}{igState === 'busy' ? 'نقرأ إنستغرام… ' : ''}يأخذ هذا ثواني.</Notice> : null}
+          {reading ? <Notice tone="accent">{gState === 'busy' ? 'نقرأ خرائط جوجل… ' : ''}{igState === 'busy' ? 'نقرأ إنستغرام… ' : ''}{siteRun === 'busy' ? 'نقرأ موقعك السابق، صفحة صفحة… قد يأخذ دقيقة.' : 'يأخذ هذا ثواني.'}</Notice> : null}
+          {siteMsg && siteRun === 'fail' ? <Notice tone="bad" action={<button type="button" onClick={() => void fetchSite()}>أعد المحاولة</button>}>{siteMsg}</Notice> : null}
           {gMsg && gState === 'fail' ? <Notice tone="bad">{gMsg}</Notice> : null}
           {igMsg && igState === 'fail' ? <Notice tone="bad">{igMsg}</Notice> : null}
           {gState === 'fail' && form.maps_url.trim() ? <button type="button" className="zb-chip" onClick={fetchGoogle}>أعد قراءة رابط جوجل</button> : null}
@@ -793,9 +848,15 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
               <ul className="bw-src" style={{ marginTop: 12 }}>
                 {readList.map((x) => <li key={x.what + x.from}><b>{x.what} <small className="bw-from">{x.from}</small></b><span>{x.where}</span></li>)}
               </ul>
-              {[...form.google_photos, ...form.ig_photos].length ? (
+              {form.site && itemsOf(form.site.menu) ? (
+                <div style={{ marginTop: 12 }}>
+                  <button type="button" className="zb-chip" onClick={addSiteServices}>أضف خدمات موقعك وأسعارها ({itemsOf(form.site.menu).toLocaleString('ar')})</button>
+                  <p className="zb-hint">الخدمة الموجودة يتغيّر سعرها فقط، والجديدة تُضاف. تراجعها في خطوة الخدمات.</p>
+                </div>
+              ) : null}
+              {[...form.google_photos, ...form.ig_photos, ...(form.site?.photos || [])].length ? (
                 <div className="bw-strip" aria-label="صور وجدناها">
-                  {[...form.google_photos, ...form.ig_photos].slice(0, 10).map((u) => <img key={u} src={u} alt="" loading="lazy" />)}
+                  {[...form.google_photos, ...form.ig_photos, ...(form.site?.photos || [])].slice(0, 10).map((u) => <img key={u} src={u} alt="" loading="lazy" />)}
                 </div>
               ) : null}
             </Block>
@@ -934,6 +995,25 @@ function GeneralServicesWizard({ category, onBack }: { category?: string; onBack
             <Block title="من إنستغرام" hint="وجدناها في حسابك. اضغط الصورة التي تريدها في موقعك.">
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(110px,1fr))', gap: 8 }}>
                 {form.ig_photos.map((u) => {
+                  const on = form.ig_used.includes(u)
+                  return (
+                    <div key={u} style={{ display: 'grid', gap: 4, alignContent: 'start' }}>
+                      <button type="button" aria-pressed={on} onClick={() => update('ig_used', on ? form.ig_used.filter((x) => x !== u) : [...form.ig_used, u].slice(0, 12))}
+                        style={{ position: 'relative', aspectRatio: '1', borderRadius: 10, overflow: 'hidden', outline: on ? '3px solid var(--violet,#E2532A)' : 'none', outlineOffset: 2 }}>
+                        <img src={u} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: on ? 1 : 0.8 }} />
+                        {on ? <span style={{ position: 'absolute', insetInlineStart: 6, top: 6, background: 'var(--violet,#E2532A)', color: '#fff', fontSize: 12, padding: '2px 8px', borderRadius: 99 }}>في موقعك</span> : null}
+                      </button>
+                      {form.photo_why[u] ? <small className="bw-note" style={{ margin: 0 }}>لا يختارها المصوّر: {form.photo_why[u]}</small> : null}
+                    </div>
+                  )
+                })}
+              </div>
+            </Block>
+          ) : null}
+          {form.site?.photos.length ? (
+            <Block title="من موقعك السابق" hint="وجدناها في موقعك. اضغط الصورة التي تريدها في موقعك الجديد.">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(110px,1fr))', gap: 8 }}>
+                {form.site.photos.map((u) => {
                   const on = form.ig_used.includes(u)
                   return (
                     <div key={u} style={{ display: 'grid', gap: 4, alignContent: 'start' }}>

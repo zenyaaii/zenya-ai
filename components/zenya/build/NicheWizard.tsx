@@ -8,6 +8,8 @@ import ImageUploadField from '@/components/ImageUploadField'
 import GenerationOverlay from '@/components/GenerationOverlay'
 import { useNotify } from '@/components/ui/Notify'
 import { createClient } from '@/utils/supabase/client'
+import LinksBox from './LinksBox'
+import { readOldSite, siteRows, siteSummary, itemsOf, pricesInto, type SiteFound } from './old-site'
 import WizardShell, {
   AddButton, Block, Card, Chips, Field, Grid, Handoff, Input, Notice, Review, Select, Textarea, Toggle, Uploads,
   type WizardStep,
@@ -75,6 +77,8 @@ type Form = {
   /** His Instagram profile picture, copied to our storage: read for his colours, never shown. */
   ig_logo: string
   links: Link[]; logo: string
+  /** His old website («موقعك السابق»), and what we read from it. */
+  website: string; site: SiteFound | null
   barbers: Barber[]
   services: Svc[]; currency: string
   mode: 'appointment' | 'walkin' | 'both'; wait: string; busy: string
@@ -99,7 +103,7 @@ function initial(k: KindText): Form {
     name: '', latin: '', city: '', area: '', address: '', audience: k.audiences?.[0] || '', country: '',
     phone: '', whatsapp: '', email: '', maps_url: '', instagram: '', tiktok: '', snapchat: '', facebook: '',
     ig_photos: [], ig_bio: '', extra: '', ig_logo: '',
-    links: [], logo: '',
+    links: [], logo: '', website: '', site: null,
     barbers: [{ id: nid(), name: '', role: k.ownerRole, photo: '', tags: [] }],
     services: k.defaults.map((s) => ({ ...s, price: '', id: nid() })), currency: '',
     mode: 'both', wait: '', busy: '',
@@ -191,6 +195,8 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
   const [skill, setSkill] = useState<Record<string, string>>({})
   const [igState, setIgState] = useState<'idle' | 'busy' | 'ok' | 'fail'>('idle')
   const [igMsg, setIgMsg] = useState('')
+  const [siteRun, setSiteRun] = useState<'idle' | 'busy' | 'fail'>('idle')
+  const [siteMsg, setSiteMsg] = useState('')
   // How the owner moves through the questions: first visit and time spent per step.
   const moves = useRef<{ step: string; at: number }[]>([])
   const started = useRef(Date.now())
@@ -235,7 +241,7 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
     const fresh = initial(k)
     blank.current = fresh
     lookTouched.current = false
-    setF(fresh); setG(null); setGState('idle'); setGMsg(''); setIgState('idle'); setIgMsg(''); setOwn(null)
+    setF(fresh); setG(null); setGState('idle'); setGMsg(''); setIgState('idle'); setIgMsg(''); setOwn(null); setSiteRun('idle'); setSiteMsg('')
     setRestored(false); setError(null); setStep(0)
   }
 
@@ -319,6 +325,33 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
     } catch { setIgState('fail'); setIgMsg('تعذّر قراءة الحساب الآن. تابع بدونه.') }
   }
 
+  /** His old website: its words, prices and pictures. What fills a field fills only an empty one. */
+  async function fetchSite() {
+    if (f.website.trim().length < 4 || siteRun === 'busy') return
+    setSiteRun('busy'); setSiteMsg('')
+    const r = await readOldSite(f.website, 'services', demo)
+    if (!r.ok) { setSiteRun('fail'); setSiteMsg(r.msg); return }
+    const s = r.site
+    setSiteRun('idle')
+    setF((p) => ({
+      ...p, site: s,
+      name: p.name || s.name,
+      phone: p.phone || s.contact.phone,
+      whatsapp: p.whatsapp || mobileOf(s.contact.whatsapp || s.contact.phone),
+      email: p.email || s.contact.email,
+      address: p.address || s.contact.address,
+      currency: p.currency || s.currency,
+      hero: p.hero || s.hero || '',
+      // His socials the site links to, where he gave none.
+      instagram: p.instagram || s.socials.instagram || '',
+      tiktok: p.tiktok || s.socials.tiktok || '',
+      snapchat: p.snapchat || s.socials.snapchat || '',
+      facebook: p.facebook || s.socials.facebook || '',
+      nx: { ...p.nx, story: p.nx.story || s.about, since: p.nx.since || (/^\d{4}$/.test(s.since) ? s.since : '') },
+      links: [...p.links, ...s.order_links.filter((l) => !p.links.some((x) => x.url === l.url)).map((l) => ({ id: nid(), label: l.label, url: l.url }))].slice(0, 8),
+    }))
+  }
+
   useEffect(() => {
     const id = steps[step]?.id
     if (id && moves.current[moves.current.length - 1]?.step !== id) moves.current.push({ step: id, at: Date.now() - started.current })
@@ -329,6 +362,7 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
     if (steps[step]?.id !== 'check') return
     if (gState === 'idle' && f.maps_url.trim().length > 8) fetchGoogle()
     if (igState === 'idle' && f.instagram.trim().length >= 2) fetchInstagram()
+    if (!f.site && siteRun === 'idle' && f.website.trim().length >= 4) fetchSite()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
 
@@ -542,9 +576,9 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
     }
   }
 
-  const readable = !!(f.maps_url.trim().length > 8 || f.instagram.trim().length >= 2)
-  const reading = gState === 'busy' || igState === 'busy'
-  const found = gState === 'ok' || igState === 'ok'
+  const readable = !!(f.maps_url.trim().length > 8 || f.instagram.trim().length >= 2 || f.website.trim().length >= 4)
+  const reading = gState === 'busy' || igState === 'busy' || siteRun === 'busy'
+  const found = gState === 'ok' || igState === 'ok' || !!f.site
   const readList: { what: string; from: string; where: string }[] = []
   if (gState === 'ok' && g) {
     const gp = f.google_photos.length
@@ -558,40 +592,34 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
   if (igState === 'ok') {
     if (f.ig_photos.length) readList.push({ what: `${f.ig_photos.length.toLocaleString('ar')} صور`, from: 'من إنستغرام', where: 'في خطوة الصور، اختر منها ما تريد' })
     if (f.ig_bio) readList.push({ what: 'نبذة الحساب', from: 'من إنستغرام', where: f.ig_bio.length > 120 ? f.ig_bio.slice(0, 117) + '…' : f.ig_bio })
-  }
+  }  if (f.site) readList.push(...siteRows(f.site, { menu: itemsOf(f.site.menu) ? 'تحت: أضفها إلى خدماتك بضغطة' : undefined, photos: 'في خطوة الصور، اختر منها ما تريد', about: 'في نبذتك، عدّلها هناك' }))
+
 
   const steps: WizardStep[] = [
     {
       id: 'links', title: 'روابطك أولًا', optional: true,
-      sub: `ألصق روابط ${mine}: خرائط جوجل، وحساباتك. نقرأها ونملأ الأسئلة عنك: الاسم والهاتف والعنوان والأوقات والتقييمات والصور. ليس عندك روابط؟ اضغط «تخطَّ» واكتبها بنفسك.`,
+      sub: `ألصق روابط ${mine}: خرائط جوجل، وحساباتك، وموقعك السابق إن كان لك موقع. نقرأها ونملأ الأسئلة عنك: الاسم والهاتف والعنوان والأوقات والتقييمات والصور. ليس عندك روابط؟ اضغط «تخطَّ» واكتبها بنفسك.`,
       complete: true,
       body: (
         <Grid>
-          <Block title="خرائط جوجل" optional hint={`افتح ${mine} في خرائط جوجل، اضغط «مشاركة»، وانسخ الرابط. منه نأخذ أكثر شيء.`}>
-            <Input dir="ltr" aria-label={`رابط ${k.place} على خرائط جوجل`} value={f.maps_url} onChange={(e) => { up('maps_url', e.target.value); setGState('idle'); up('checked', false) }} placeholder="https://maps.app.goo.gl/…" />
-          </Block>
-          <Block title="حساباتك" optional hint={`إن كان لـ${mine} حسابات. نقرأ صور إنستغرام ونعرضها عليك لتختار منها.`}>
-            {tip('socials')}
-            <Grid>
-              <Field label="إنستغرام"><Input dir="ltr" value={f.instagram} onChange={(e) => { up('instagram', e.target.value); setIgState('idle'); up('checked', false) }} placeholder="@yourname" /></Field>
-              <Field label="تيك توك"><Input dir="ltr" value={f.tiktok} onChange={(e) => up('tiktok', e.target.value)} placeholder="@yourname" /></Field>
-              <Field label="سناب شات"><Input dir="ltr" value={f.snapchat} onChange={(e) => up('snapchat', e.target.value)} placeholder="yourname" /></Field>
-              <Field label="فيسبوك"><Input dir="ltr" value={f.facebook} onChange={(e) => up('facebook', e.target.value)} placeholder="facebook.com/yourpage" /></Field>
-            </Grid>
-          </Block>
-          <Block title="روابط أخرى" optional hint="أي صفحة لك: تطبيق حجز، موقع قديم، تصميم تحبه.">
-            <div className="zb-list">
-              {f.links.map((l) => (
-                <Card key={l.id} title={l.label || 'رابط'} onRemove={() => drop('links', l.id)} removeLabel="حذف الرابط">
-                  <Grid>
-                    <Field label="اسمه"><Input value={l.label} onChange={(e) => patch<Link>('links', l.id, { label: e.target.value })} placeholder="تطبيق الحجز" /></Field>
-                    <Field label="الرابط"><Input dir="ltr" value={l.url} onChange={(e) => patch<Link>('links', l.id, { url: e.target.value })} placeholder="https://…" /></Field>
-                  </Grid>
-                </Card>
-              ))}
-            </div>
-            <AddButton onClick={() => up('links', [...f.links, { id: nid(), label: '', url: '' }])}>أضف رابطًا</AddButton>
-          </Block>
+          {tip('socials')}
+          <LinksBox
+            template={k.place}
+            slots={{
+              google: { value: f.maps_url, set: (v) => { up('maps_url', v); setGState('idle'); setG(null); up('checked', false) } },
+              site: { value: f.website, set: (v) => { setF((p) => ({ ...p, website: v, site: null })); setSiteRun('idle'); setSiteMsg(''); up('checked', false) } },
+              instagram: { value: f.instagram, set: (v) => { up('instagram', v); setIgState('idle'); up('checked', false) } },
+              tiktok: { value: f.tiktok, set: (v) => up('tiktok', v) },
+              snapchat: { value: f.snapchat, set: (v) => up('snapchat', v) },
+              facebook: { value: f.facebook, set: (v) => up('facebook', v) },
+            }}
+            others={{ list: f.links, set: (list) => up('links', list) }}
+            status={{
+              google: { state: gState, note: gState === 'ok' ? 'قرأناه.' : gMsg },
+              instagram: { state: igState, note: igMsg },
+              site: { state: f.site ? 'ok' : siteRun, note: f.site ? siteSummary(f.site, 'قائمة أسعار') : siteMsg },
+            }}
+          />
           {readable ? <Notice tone="accent">اضغط «التالي». نقرأ روابطك ونعرض عليك ما وجدناه لتراجعه.</Notice> : null}
         </Grid>
       ),
@@ -603,7 +631,8 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
       note: found && !f.checked ? 'أكّد أن ما جلبناه صحيح.' : 'الاسم، والمدينة، والهاتف مطلوبة.',
       body: (
         <Grid>
-          {reading ? <Notice tone="accent">{gState === 'busy' ? 'نقرأ خرائط جوجل… ' : ''}{igState === 'busy' ? 'نقرأ إنستغرام… ' : ''}يأخذ هذا ثواني.</Notice> : null}
+          {reading ? <Notice tone="accent">{gState === 'busy' ? 'نقرأ خرائط جوجل… ' : ''}{igState === 'busy' ? 'نقرأ إنستغرام… ' : ''}{siteRun === 'busy' ? 'نقرأ موقعك السابق، صفحة صفحة… ' : ''}{siteRun === 'busy' ? 'قد يأخذ دقيقة.' : 'يأخذ هذا ثواني.'}</Notice> : null}
+          {siteMsg && siteRun === 'fail' ? <Notice tone="bad" action={<button type="button" onClick={() => void fetchSite()}>أعد المحاولة</button>}>{siteMsg}</Notice> : null}
           {gMsg && gState === 'fail' ? <Notice tone="bad">{gMsg}</Notice> : null}
           {igMsg && igState === 'fail' ? <Notice tone="bad">{igMsg}</Notice> : null}
           {gState === 'fail' && f.maps_url.trim() ? <button type="button" className="zb-chip" onClick={fetchGoogle}>أعد قراءة رابط جوجل</button> : null}
@@ -622,9 +651,17 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
               <ul className="bw-src" style={{ marginTop: 12 }}>
                 {readList.map((s) => <li key={s.what}><b>{s.what} <small className="bw-from">{s.from}</small></b><span>{s.where}</span></li>)}
               </ul>
-              {[...f.google_photos, ...f.ig_photos].length ? (
+              {f.site && itemsOf(f.site.menu) ? (
+                <div style={{ marginTop: 12 }}>
+                  <button type="button" className="zb-chip" onClick={() => setF((p) => ({ ...p, services: pricesInto(p.services, p.site?.menu || [], (name, price) => ({ id: nid(), on: true, name, price, duration: '' })) }))}>
+                    أضف أسعار موقعك إلى خدماتك ({itemsOf(f.site.menu).toLocaleString('ar')})
+                  </button>
+                  <p className="zb-hint">الخدمة الموجودة يتغيّر سعرها فقط، والجديدة تُضاف. تراجعها في خطوة الخدمات.</p>
+                </div>
+              ) : null}
+              {[...f.google_photos, ...f.ig_photos, ...(f.site?.photos || [])].length ? (
                 <div className="bw-strip" aria-label="صور وجدناها">
-                  {[...f.google_photos, ...f.ig_photos].slice(0, 10).map((u) => <img key={u} src={u} alt="" loading="lazy" />)}
+                  {[...f.google_photos, ...f.ig_photos, ...(f.site?.photos || [])].slice(0, 10).map((u) => <img key={u} src={u} alt="" loading="lazy" />)}
                 </div>
               ) : null}
             </Block>
@@ -930,10 +967,10 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
       body: (
         <Grid>
           {tip('photos')}
-          {f.ig_photos.length ? (
-            <Block title="من إنستغرام" hint="وجدناها في حسابك. اضغط الصورة التي تريدها في موقعك، ثم اختر منها صورة الواجهة.">
+          {([['من إنستغرام', 'وجدناها في حسابك. اضغط الصورة التي تريدها في موقعك، ثم اختر منها صورة الواجهة.', f.ig_photos], ['من موقعك السابق', 'وجدناها في موقعك. اضغط الصورة التي تريدها في موقعك الجديد، ثم اختر منها صورة الواجهة.', f.site?.photos || []]] as const).map(([title, hint, list]) => list.length ? (
+            <Block key={title} title={title} hint={hint}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(110px,1fr))', gap: 8 }}>
-                {f.ig_photos.map((u) => {
+                {list.map((u) => {
                   const on = f.uploads.includes(u)
                   return (
                     <button key={u} type="button" aria-pressed={on} onClick={() => up('uploads', on ? f.uploads.filter((x) => x !== u) : [...f.uploads, u].slice(0, 12))}
@@ -945,7 +982,7 @@ export default function NicheWizard({ kind = 'barber', onBack, demo = false }: {
                 })}
               </div>
             </Block>
-          ) : null}
+          ) : null)}
           {f.google_photos.length ? (
             <Block title="من جوجل" hint="اضغط صورة لتجعلها صورة الواجهة. «إخفاء» يبعدها عن الموقع.">
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(140px,1fr))', gap: 10 }}>
