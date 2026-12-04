@@ -21,6 +21,8 @@ export type SiteFound = {
   menu_pages: string[]
   pdf?: string
   socials: Record<string, string>
+  /** The link sent us to another site: the owner checks it is his. */
+  moved_to?: string
 }
 
 export const itemsOf = (m: SiteMenu | undefined) => (m || []).reduce((n, c) => n + c.items.length, 0)
@@ -59,7 +61,8 @@ export function siteSummary(s: SiteFound, list = 'قائمة'): string {
     s.about ? 'نبذة عنكم' : '',
     s.order_links.length ? 'روابط الطلب' : '',
   ].filter(Boolean)
-  return bits.length ? `قرأنا ${s.pages.toLocaleString('ar')} صفحات منه: ${bits.join('، ')}.` : 'فتحنا موقعك، لكن لم نجد فيه ما نستعمله.'
+  const moved = s.moved_to ? `انتبه: الرابط ينقلنا إلى ${s.moved_to}، فتأكد أنه موقعك. ` : ''
+  return moved + (bits.length ? `قرأنا ${s.pages.toLocaleString('ar')} صفحات منه: ${bits.join('، ')}.` : 'فتحنا موقعك، لكن لم نجد فيه ما نستعمله.')
 }
 
 /** The rows «راجع ما وجدناه» shows for the site. */

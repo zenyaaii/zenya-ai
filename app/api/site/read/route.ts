@@ -172,6 +172,7 @@ export async function POST(req: NextRequest) {
     url: site.url,
     host: site.host,
     pages: site.pages.length,
+    moved_to: site.moved_to,
     rendered: site.rendered,
     name: str(out.name, 80),
     about: str(out.about, 600),

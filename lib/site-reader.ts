@@ -37,6 +37,8 @@ export type SiteMaterial = {
   facts: string[]
   /** Read through a real browser because the plain page was empty. */
   rendered: boolean
+  /** The address sent us to another site (not www, not a language path): shown to the owner to check. */
+  moved_to?: string
 }
 
 /** The pages worth reading after the home page, by what their link says. */
@@ -157,6 +159,9 @@ export async function readOldSite(start: URL): Promise<SiteMaterial | null> {
     }
   }
   if (!m.pages.length) return null
+  const base = (h: string) => h.replace(/^(www|ar|en)\./, '').split('.').slice(-3).join('.')
+  const landed = (() => { try { return new URL(m.url).host.replace(/^www\./, '') } catch { return m.host } })()
+  if (base(landed) !== base(m.host) && landed.split('.')[0] !== m.host.split('.')[0]) m.moved_to = landed
   m.phones = [...new Set(m.phones)].slice(0, 4)
   m.emails = [...new Set(m.emails)].slice(0, 3)
   m.pdfs = m.pdfs.slice(0, 3)
