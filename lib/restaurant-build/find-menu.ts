@@ -322,7 +322,8 @@ export async function findMenu(
     }),
     Promise.all(opts.photos.slice(0, 22).map(async (url, i) => {
       const buf = await fetchImage(url)
-      return buf ? { id: `u${i}`, src: (/\/instagram\//.test(url) ? 'instagram' : 'google') as RawPhoto['src'], url, buf } : null
+      // A picture from his old website (/api/site/read) is his own, like the photos he put on Google himself.
+      return buf ? { id: `u${i}`, src: (/\/instagram\//.test(url) ? 'instagram' : 'google') as RawPhoto['src'], url, buf, ...(/\/site\//.test(url) ? { owner: true } : {}) } : null
     })),
   ])
   const [ownerPics, linkPics] = await Promise.all([

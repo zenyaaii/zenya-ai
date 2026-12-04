@@ -42,7 +42,8 @@ import WizardShell, {
   AddButton, Block, Card, Chips, Field, Grid, Handoff, Hours, Input, Notice, Presets, Review, Textarea, Toggle, Uploads,
   type WizardStep,
 } from "../WizardShell"
-import { PastSiteBlock, OneBox, useOpt } from "../PastSiteSample"
+import LinksBox from "../LinksBox"
+import { readOldSite, siteRows, siteSummary, itemsOf, type SiteFound } from "../old-site"
 import OwnerReviewsFields, { reviewsPayload, reviewsUrlOf, validReviewsOf, type ReviewDraft, type ReviewsForm } from "../OwnerReviewsFields"
 
 /** Restaurant type chips — drives AI copy tone. Optional. */
@@ -108,6 +109,9 @@ type Form = {
   style_preset: RestaurantInput["style_preset"]
   /** Links first. */
   instagram: string
+  /** His old website («موقعك السابق»), and what we read from it: its menu, photos and contact. */
+  website: string
+  site: SiteFound | null
   ig_photos: string[]
   /** Photos Google holds for the place, copied to our storage. */
   google_photos: string[]
@@ -215,7 +219,7 @@ function buildSampleForm(): Form {
     ],
     reviews_url: "",
     style_preset: "onyx",
-    instagram: "", ig_photos: [], google_photos: [], checked: false, scrape_issue: "", own_look: "", own_colors: null, own_from: "", own_key: "", ig_logo: "", ig_captions: [], menu_flip: "", place_id: "", country: "", brand_latin: "", owner_photos: [], photos_touched: false,
+    instagram: "", ig_photos: [], google_photos: [], checked: false, scrape_issue: "", own_look: "", own_colors: null, own_from: "", own_key: "", ig_logo: "", ig_captions: [], menu_flip: "", place_id: "", country: "", brand_latin: "", owner_photos: [], photos_touched: false, website: "", site: null,
   }
 }
 
@@ -231,7 +235,7 @@ const initialForm = (): Form => ({
   press_outlets: "",
   review_rating: "", review_count: "", reviews: [], reviews_url: "",
   style_preset: "onyx",
-  instagram: "", ig_photos: [], google_photos: [], checked: false, scrape_issue: "", own_look: "", own_colors: null, own_from: "", own_key: "", ig_logo: "", ig_captions: [], menu_flip: "", place_id: "", country: "", brand_latin: "", owner_photos: [], photos_touched: false,
+  instagram: "", ig_photos: [], google_photos: [], checked: false, scrape_issue: "", own_look: "", own_colors: null, own_from: "", own_key: "", ig_logo: "", ig_captions: [], menu_flip: "", place_id: "", country: "", brand_latin: "", owner_photos: [], photos_touched: false, website: "", site: null,
 })
 
 /** "17:30" → "5:30 م", the way the restaurant's hours are written. */
@@ -329,7 +333,6 @@ const OWN_FROM_AR: Record<string, string> = { menu: "من قائمتك", social:
 export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?: boolean; kind?: string; onBack?: () => void }) {
   const router = useRouter()
   const { confirm, toast } = useNotify()
-  const opt = useOpt()
   const [authReady, setAuthReady] = useState(demo)
   const [userId, setUserId] = useState<string | null>(null)
   const [form, setForm] = useState<Form>(() => {
@@ -353,6 +356,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
   const [gMsg, setGMsg] = useState("")
   const [igState, setIgState] = useState<"idle" | "busy" | "ok" | "fail">("idle")
   const [igMsg, setIgMsg] = useState("")
+  const [siteRun, setSiteRun] = useState<"idle" | "busy" | "fail">("idle")
+  const [siteMsg, setSiteMsg] = useState("")
   type Pal = RestaurantColors
   const lookTouched = useRef(false)
 
@@ -556,6 +561,27 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     } catch { setIgState("fail"); setIgMsg("تعذّر قراءة الحساب الآن. تابع بدونه.") }
   }
 
+  /** His old website. What fills a field fills only an empty one; the menu waits for his «نعم» in the menu step. */
+  async function fetchSite() {
+    if (form.website.trim().length < 4 || siteRun === "busy") return
+    setSiteRun("busy"); setSiteMsg("")
+    const r = await readOldSite(form.website, "restaurant", demo)
+    if (!r.ok) { setSiteRun("fail"); setSiteMsg(r.msg); return }
+    const s = r.site
+    setSiteRun("idle")
+    setForm((p) => ({
+      ...p, site: s,
+      brand_name: p.brand_name || s.name,
+      phone: p.phone || s.contact.phone,
+      whatsapp: p.whatsapp || mobileOf(s.contact.whatsapp || s.contact.phone),
+      email: p.email || s.contact.email,
+      address: p.address || s.contact.address,
+      story_brief: p.story_brief || s.about,
+      instagram: p.instagram || s.socials.instagram || "",
+      map_link: p.map_link || s.socials.maps || "",
+    }))
+  }
+
   // ── «جاري قلب المنيو»: the menu, found among the links' photos ──────────
   // We find and read it, then SHOW him the photos first: is this your menu,
   // is it clear? Only what he confirms fills the menu (Anas, 2026-11-14).
@@ -567,9 +593,9 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     dishes: { url: string; dish: string }[]
     picked: string[]
     items: number
-    from?: "photos" | "captions" | "sample"
-    /** Where the pages were: the photos he put on Google, or his Instagram highlight. */
-    where?: "google" | "highlight"
+    from?: "photos" | "captions" | "sample" | "site"
+    /** Where the pages were: the photos he put on Google, his Instagram highlight, or his old website. */
+    where?: "google" | "highlight" | "site"
     pending: ExtractedCategory[] | null
   }
   const NO_FLIP: Flip = { state: "idle", pages: [], captions: [], dishes: [], picked: [], items: 0, pending: null }
@@ -585,6 +611,13 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
   const itemsIn = (c: ExtractedCategory[]) => c.reduce((n, x) => n + (Array.isArray(x.items) ? x.items.length : 0), 0)
 
   async function flipMenu(key: string, photos: string[]) {
+    // His old website writes the menu out: that is his menu, read already. Asked about first, and nothing else is paid for.
+    const sm = formRef.current.site
+    if (sm && itemsOf(sm.menu)) {
+      setForm((p) => ({ ...p, menu_flip: key }))
+      setFlip({ ...NO_FLIP, state: "ask", captions: sm.menu as ExtractedCategory[], from: "site", where: "site" })
+      return
+    }
     setFlip({ ...NO_FLIP, state: "busy" })
     setFlipPhase(0)
     setFlipCount(0)
@@ -661,7 +694,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
         // The clear pages start ticked; an unclear one only when he ticks it.
         picked: pages.filter((x) => x.clear).map((x) => x.url),
         from: demo ? "sample" : pages.length ? "photos" : "captions",
-        where: j.source === "google-owner" ? "google" : j.source === "instagram-highlight" ? "highlight" : undefined,
+        where: pages.some((x) => formRef.current.site?.menu_pages.includes(x.url)) ? "site" : j.source === "google-owner" ? "google" : j.source === "instagram-highlight" ? "highlight" : undefined,
       })
     } catch {
       setFlip({ ...NO_FLIP, state: "fail" })
@@ -670,7 +703,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
 
   /** He said yes: the menu from the pages he kept, each dish beside its own photo. */
   async function fillFromFlip() {
-    let chosen = flip.from === "captions" ? flip.captions : mergeExtracted(flip.pages.filter((x) => flip.picked.includes(x.url)).flatMap((x) => x.categories))
+    let chosen = (flip.from === "captions" || flip.from === "site") ? flip.captions : mergeExtracted(flip.pages.filter((x) => flip.picked.includes(x.url)).flatMap((x) => x.categories))
     // Several pages: the same dish was read more than once, sometimes in two
     // languages. One menu of them, newest price; the plain merge if that fails.
     if (!demo && flip.from === "photos" && flip.picked.length > 1) {
@@ -718,8 +751,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
   }, [form.categories])
 
   // ── Per-step completeness, from the same thresholds validate() uses ────
-  const found = gState === "ok" || (igState === "ok" && form.ig_photos.length > 0)
-  const reading = gState === "busy" || igState === "busy"
+  const found = gState === "ok" || (igState === "ok" && form.ig_photos.length > 0) || !!form.site
+  const reading = gState === "busy" || igState === "busy" || siteRun === "busy"
   const ok = {
     basics: form.brand_name.trim().length >= 2 && form.cuisine.trim().length >= 2 && form.city.trim().length >= 2,
     place: form.address.trim().length >= 4 && form.phone.trim().length >= 4 && EMAIL_RE.test(form.email.trim()),
@@ -729,12 +762,13 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
 
   // Every photo his links gave us, Google first: what the menu search looks through.
   const foundPhotos = useMemo(() => {
-    const all = [...form.google_photos, ...form.ig_photos]
+    // His old site's menu pages first, so the menu search always looks at them.
+    const all = [...(form.site?.menu_pages || []), ...form.google_photos, ...form.ig_photos, ...(form.site?.photos || [])]
     return all.filter((u, i) => all.indexOf(u) === i)
-  }, [form.google_photos, form.ig_photos])
+  }, [form.google_photos, form.ig_photos, form.site])
   // What the photo step offers him: those, and the photos he put on Google himself that the search kept for his site.
   const pickPhotos = useMemo(() => {
-    const all = [...form.owner_photos, ...foundPhotos]
+    const all = [...form.owner_photos, ...foundPhotos].filter((u) => !form.site?.menu_pages.includes(u))
     return all.filter((u, i) => all.indexOf(u) === i)
   }, [form.owner_photos, foundPhotos])
 
@@ -958,9 +992,10 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     if (form.google_photos.length) readList.push({ what: `${form.google_photos.length.toLocaleString("ar")} صور`, from: "من جوجل", where: "في خطوة «الصور»، اختر منها ما تريد" })
   }
   if (igState === "ok" && form.ig_photos.length) readList.push({ what: `${form.ig_photos.length.toLocaleString("ar")} صور`, from: "من إنستغرام", where: "في خطوة «الصور»، اختر منها ما تريد" })
+  if (form.site) readList.push(...siteRows(form.site, { menu: "في خطوة «القائمة»، تؤكدها هناك", photos: "في خطوة «الصور»، اختر منها ما تريد", about: "في خطوة «قصتك والشيف»، عدّلها هناك" }))
 
   // Where the menu pages he is asked about were found.
-  const foundIn = flip.where === "google" ? "في صورك على جوجل" : flip.where === "highlight" ? "في قصصك المثبّتة على إنستغرام" : "بين صورك"
+  const foundIn = flip.where === "site" ? "في موقعك السابق" : flip.where === "google" ? "في صورك على جوجل" : flip.where === "highlight" ? "في قصصك المثبّتة على إنستغرام" : "بين صورك"
 
   const inGallery = (u: string) => form.gallery_image_urls.includes(u)
   function togglePhoto(u: string) {
@@ -978,22 +1013,28 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     {
       id: "links",
       title: "روابطك أولًا",
-      sub: `ألصق رابط ${place} على خرائط جوجل وحساب إنستغرام. نقرؤها ونملأ الأسئلة عنك: الاسم والهاتف والعنوان والأوقات والتقييمات والصور. ليس عندك روابط؟ اضغط «تخطَّ».`,
+      sub: `ألصق رابط ${place} على خرائط جوجل، وحساب إنستغرام، وموقعك السابق إن كان لك موقع. نقرؤها ونملأ الأسئلة عنك: الاسم والهاتف والعنوان والأوقات والتقييمات والصور. ليس عندك روابط؟ اضغط «تخطَّ».`,
       optional: true,
       complete: true,
-      body: opt === "b" ? <Grid><OneBox /></Grid> : (
+      body: (
         <Grid>
-          <Block title="خرائط جوجل" optional hint={`افتح ${place} في خرائط جوجل، اضغط «مشاركة»، وانسخ الرابط. منه نأخذ أكثر شيء.`}>
-            <Input dir="ltr" aria-label={`رابط ${place} على خرائط جوجل`} value={form.map_link} onChange={(e) => { update("map_link", e.target.value); setGState("idle"); update("checked", false) }} placeholder="https://maps.app.goo.gl/…" />
-          </Block>
-          {opt ? <PastSiteBlock opt={opt} /> : null}
-          <Block title="إنستغرام" optional hint="نقرأ صور الحساب ونعرضها عليك في خطوة الصور لتختار منها.">
-            <Input dir="ltr" aria-label="حساب إنستغرام" value={form.instagram} onChange={(e) => { update("instagram", e.target.value); setIgState("idle"); update("checked", false) }} placeholder="@yourname" />
-          </Block>
+          <LinksBox
+            template={place}
+            slots={{
+              google: { value: form.map_link, set: (v) => { update("map_link", v); setGState("idle"); setG(null); update("checked", false) } },
+              site: { value: form.website, set: (v) => { setForm((p) => ({ ...p, website: v, site: null })); setSiteRun("idle"); setSiteMsg(""); update("checked", false) } },
+              instagram: { value: form.instagram, set: (v) => { update("instagram", v); setIgState("idle"); update("checked", false) } },
+            }}
+            status={{
+              google: { state: gState, note: gState === "ok" ? "قرأناه." : gMsg },
+              instagram: { state: igState, note: igMsg },
+              site: { state: form.site ? "ok" : siteRun, note: form.site ? siteSummary(form.site) : siteMsg },
+            }}
+          />
           <Block title="القائمة" optional>
-            <p className="zb-note">نبحث عن قائمتك بين صورك على جوجل وإنستغرام، ونقرؤها ونملأ الأصناف والأسعار. ليست هناك؟ ارفع صورتها في خطوة «القائمة».</p>
+            <p className="zb-note">نبحث عن قائمتك في موقعك السابق، ثم بين صورك على جوجل وإنستغرام، ونقرؤها ونملأ الأصناف والأسعار. ليست هناك؟ ارفع صورتها في خطوة «القائمة».</p>
           </Block>
-          {form.map_link.trim().length > 8 || form.instagram.trim().length >= 2 ? <Notice>اضغط «التالي». نقرأ روابطك ونعرض عليك ما وجدناه لتراجعه.</Notice> : null}
+          {form.map_link.trim().length > 8 || form.instagram.trim().length >= 2 || form.website.trim().length >= 4 ? <Notice>اضغط «التالي». نقرأ روابطك ونعرض عليك ما وجدناه لتراجعه.</Notice> : null}
         </Grid>
       ),
     },
@@ -1005,7 +1046,8 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
       note: found && !form.checked ? "أكّد أن ما جلبناه صحيح." : "الاسم والمطبخ والمدينة والعنوان والهاتف والبريد مطلوبة.",
       body: (
         <Grid>
-          {reading ? <Notice>{gState === "busy" ? "نقرأ خرائط جوجل… " : ""}{igState === "busy" ? "نقرأ إنستغرام… " : ""}يأخذ هذا ثواني.</Notice> : null}
+          {reading ? <Notice>{gState === "busy" ? "نقرأ خرائط جوجل… " : ""}{igState === "busy" ? "نقرأ إنستغرام… " : ""}{siteRun === "busy" ? "نقرأ موقعك السابق، صفحة صفحة… قد يأخذ دقيقة." : "يأخذ هذا ثواني."}</Notice> : null}
+          {siteMsg && siteRun === "fail" ? <Notice tone="bad" action={<button type="button" onClick={() => void fetchSite()}>أعد المحاولة</button>}>{siteMsg}</Notice> : null}
           {gMsg && gState === "fail" ? <Notice tone="bad" action={form.map_link.trim() ? <button type="button" onClick={fetchGoogle}>أعد المحاولة</button> : undefined}>{gMsg}</Notice> : null}
           {igMsg && igState === "fail" ? <Notice tone="bad">{igMsg}</Notice> : null}
           {found ? (
@@ -1097,11 +1139,13 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
             </div>
           ) : flip.state === "ask" ? (
             <div className="rw-ask" role="group" aria-label="تأكيد القائمة">
-              <b className="rw-ask-h">{flip.from === "captions" ? `وجدنا أسعارًا في منشوراتك على إنستغرام. هل هي قائمة ${mine}؟` : `هل هذه قائمة ${mine}؟ وهل هي واضحة؟`}</b>
+              <b className="rw-ask-h">{flip.from === "site" ? `وجدنا قائمتك في موقعك السابق. هل هي قائمة ${mine} الحالية؟` : flip.from === "captions" ? `وجدنا أسعارًا في منشوراتك على إنستغرام. هل هي قائمة ${mine}؟` : `هل هذه قائمة ${mine}؟ وهل هي واضحة؟`}</b>
               <p className="rw-ask-p">
                 {flip.from === "sample"
                   ? "على هذه الصفحة العامة نعرض قائمة نموذجية. في المنشئ الحقيقي نعرض عليك صور قائمتك أنت التي وجدناها في روابطك."
-                  : flip.from === "captions"
+                  : flip.from === "site"
+                    ? `قرأناها من صفحات موقعك (الأصناف: ${itemsIn(flip.captions).toLocaleString("ar")}). إن كانت أسعارها ما زالت كما هي فاملأ منها، ثم عدّل ما تغيّر. وإلا فارفع صورة قائمتك الحالية تحت.`
+                    : flip.from === "captions"
                     ? `قرأنا منها أصنافًا بأسعارها (العدد: ${itemsIn(flip.captions).toLocaleString("ar")}). إن كانت قائمتك فاملأ منها، وإلا فارفع صورة قائمتك تحت.`
                     : flip.pages.some((x) => x.clear)
                       ? `وجدناها ${foundIn}. أبقِ الصور التي هي قائمتك فعلًا، ثم املأ منها. صورة غير واضحة؟ بدّلها بصورة أوضح ترفعها تحت.`
@@ -1110,7 +1154,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
               {flip.from === "photos" && flip.pages.some((x) => x.date) ? (
                 <p className="rw-ask-p">رتّبناها من الأحدث. بعض الصور قد تكون لقائمة قديمة بأسعار قديمة: أبقِ صور قائمتك الحالية فقط.</p>
               ) : null}
-              {flip.from !== "captions" && flip.pages.length > 1 ? (
+              {(flip.from !== "captions" && flip.from !== "site") && flip.pages.length > 1 ? (
                 <div className="rw-ask-bar">
                   <span>اخترت {flip.picked.length.toLocaleString("ar")} من {flip.pages.length.toLocaleString("ar")}</span>
                   <button type="button" onClick={() => setFlip((f) => ({ ...f, picked: f.picked.length === f.pages.length ? [] : f.pages.map((x) => x.url) }))}>
@@ -1118,7 +1162,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
                   </button>
                 </div>
               ) : null}
-              {flip.from !== "captions" ? (
+              {(flip.from !== "captions" && flip.from !== "site") ? (
                 <div className="rw-ask-g">
                   {flip.pages.map((x, i) => {
                     const on = flip.picked.includes(x.url)
@@ -1144,17 +1188,17 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
                 </div>
               ) : null}
               <div className="rw-ask-acts">
-                <button type="button" className="rw-ask-yes" disabled={flip.from !== "captions" && !flip.picked.length} onClick={() => void fillFromFlip()}>
-                  نعم، املأ القائمة منها{flip.from !== "captions" && flip.picked.length ? ` (الأصناف: ${itemsIn(mergeExtracted(flip.pages.filter((x) => flip.picked.includes(x.url)).flatMap((x) => x.categories))).toLocaleString("ar")})` : ""}
+                <button type="button" className="rw-ask-yes" disabled={(flip.from !== "captions" && flip.from !== "site") && !flip.picked.length} onClick={() => void fillFromFlip()}>
+                  نعم، املأ القائمة منها{(flip.from !== "captions" && flip.from !== "site") && flip.picked.length ? ` (الأصناف: ${itemsIn(mergeExtracted(flip.pages.filter((x) => flip.picked.includes(x.url)).flatMap((x) => x.categories))).toLocaleString("ar")})` : ""}
                 </button>
                 <button type="button" className="rw-ask-no" onClick={() => setFlip((f) => ({ ...f, state: "declined" }))}>لا، سأرفع صورًا أوضح</button>
               </div>
-              {flip.from !== "captions" && flip.pages.some((x) => !x.clear && flip.picked.includes(x.url)) ? (
+              {(flip.from !== "captions" && flip.from !== "site") && flip.pages.some((x) => !x.clear && flip.picked.includes(x.url)) ? (
                 <small className="rw-ask-warn">اخترت صورة غير واضحة: راجع الأسماء والأسعار جيدًا بعد التعبئة.</small>
               ) : null}
               {/* «نعم» waits for a page. With one page there is no «اختر الكل» bar, and
                   an owner saw a dead button (paid run 2026-12-01): say what it waits for. */}
-              {flip.from !== "captions" && flip.pages.length && !flip.picked.length ? (
+              {(flip.from !== "captions" && flip.from !== "site") && flip.pages.length && !flip.picked.length ? (
                 <small className="rw-ask-p" role="status">اضغط على الصورة لتختارها، ثم املأ القائمة منها.</small>
               ) : null}
             </div>
@@ -1314,7 +1358,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     {
       id: "visuals",
       title: "الصور",
-      sub: pickPhotos.length ? "هذه صورك من جوجل وإنستغرام. اضغط الصورة لتضعها في موقعك أو تبعدها، واختر صورة الواجهة، وأضف صورًا من عندك." : "ارفع صورك. بدون صور نضع صورًا خالية من الحقوق تناسب مكانك، وتستبدلها متى شئت.",
+      sub: pickPhotos.length ? "هذه صورك من روابطك. اضغط الصورة لتضعها في موقعك أو تبعدها، واختر صورة الواجهة، وأضف صورًا من عندك." : "ارفع صورك. بدون صور نضع صورًا خالية من الحقوق تناسب مكانك، وتستبدلها متى شئت.",
       optional: true,
       complete: true,
       body: (
@@ -1461,12 +1505,12 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
   // The first time he lands on «القائمة», flip through what the links gave us.
   // Once per set of sources: new links, a new flip; the same ones, never twice.
   function flipKey() {
-    return demo ? "demo" : ["p" + form.place_id, ...foundPhotos.slice(0, 22), "c" + form.ig_captions.length].join("|")
+    return demo && !form.site ? "demo" : ["p" + form.place_id, ...foundPhotos.slice(0, 22), "c" + form.ig_captions.length, "s" + (form.site?.url || "")].join("|")
   }
   useEffect(() => {
     if (step !== 2 || flip.state === "busy" || reading) return
     const photos = foundPhotos.slice(0, 22)
-    if (demo ? !found : !photos.length && !form.ig_captions.length && !form.place_id) return
+    if (demo ? !found : !photos.length && !form.ig_captions.length && !form.place_id && !form.site) return
     const key = flipKey()
     if (form.menu_flip === key) return
     void flipMenu(key, photos)
@@ -1483,6 +1527,7 @@ export default function RestaurantWizard({ demo = false, kind, onBack }: { demo?
     if (step !== 1) return
     if (gState === "idle" && form.map_link.trim().length > 8) void fetchGoogle()
     if (igState === "idle" && form.instagram.trim().length >= 2) void fetchInstagram()
+    if (!form.site && siteRun === "idle" && form.website.trim().length >= 4) void fetchSite()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
 
