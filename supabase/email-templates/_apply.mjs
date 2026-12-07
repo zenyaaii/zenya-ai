@@ -25,22 +25,22 @@ const body = {
   ...(hibp ? { password_hibp_enabled: true } : {}),
 
   // Subjects match the Arabic / RTL template bodies below.
-  mailer_subjects_confirmation: 'أكِّد حسابك في بينون',
+  mailer_subjects_confirmation: 'أكِّد حسابك في بَـيْنون',
   mailer_templates_confirmation_content: read('confirm-signup.html'),
 
-  mailer_subjects_recovery: 'إعادة تعيين كلمة المرور في بينون',
+  mailer_subjects_recovery: 'إعادة تعيين كلمة المرور في بَـيْنون',
   mailer_templates_recovery_content: read('reset-password.html'),
 
-  mailer_subjects_magic_link: 'رابط الدخول إلى بينون',
+  mailer_subjects_magic_link: 'رابط الدخول إلى بَـيْنون',
   mailer_templates_magic_link_content: read('magic-link.html'),
 
-  mailer_subjects_invite: 'دعوة للانضمام إلى بينون',
+  mailer_subjects_invite: 'دعوة للانضمام إلى بَـيْنون',
   mailer_templates_invite_content: read('invite-user.html'),
 
-  mailer_subjects_email_change: 'أكِّد بريدك الجديد في بينون',
+  mailer_subjects_email_change: 'أكِّد بريدك الجديد في بَـيْنون',
   mailer_templates_email_change_content: read('change-email.html'),
 
-  mailer_subjects_reauthentication: 'رمز التحقق من بينون',
+  mailer_subjects_reauthentication: 'رمز التحقق من بَـيْنون',
   mailer_templates_reauthentication_content: read('reauthentication.html'),
 }
 

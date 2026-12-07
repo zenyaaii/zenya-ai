@@ -89,3 +89,25 @@ By default Supabase sends from `noreply@mail.app.supabase.io`, which has a low d
 | Host / port / user / pass | from Resend, Postmark, SES, etc. |
 
 After switching SMTP, send yourself one of each template to verify rendering in Gmail, Outlook, and Apple Mail.
+
+---
+
+## 6. Send Email hook (2026-12-07): the brand pictures inside the email
+
+Supabase's SMTP templates can only link the two brand pictures from the web, so
+Outlook shows "download pictures" and, in dark mode, greyed the sheet and hid the
+cream button. The login emails can instead go out through our own Resend path,
+which sends the pictures as inline attachments (`cid:`) and is built from the same
+frame as every other email (`lib/auth-emails.ts`, `emailShell`).
+
+1. Supabase Dashboard → Authentication → Hooks → **Send Email hook** → HTTPS,
+   URL `https://beynoun.com/api/auth/send-email`, generate a secret.
+2. Put that secret (`v1,whsec_…`) in Vercel as `SEND_EMAIL_HOOK_SECRET`
+   (Production) and redeploy **before** turning the hook on: without it the route
+   refuses every call and no login email would go out.
+3. Turn the hook on, sign up with a test address, check the email on a phone.
+
+The HTML files here stay the fallback while the hook is off. All of them, and
+`lib/email.ts`, write every solid fill twice (colour + one-colour
+`linear-gradient`), because dark mode rewrites `background-color` but not
+`background-image`, and the button is paprika `#E2532A`.
