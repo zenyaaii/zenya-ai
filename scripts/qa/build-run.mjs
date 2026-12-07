@@ -255,9 +255,22 @@ await page.waitForSelector('.zb-count', { timeout: 30000 })
 // ── 2. the links ────────────────────────────────────────────────────────────
 let s = await stepState()
 note(`خطوة ${s.n} من ${s.of}: ${s.title}`)
-const mapsBox = await inputBy(/خرائط جوجل/)
-const igBox = await inputBy(/إنستغرام/)
-if (!mapsBox) find('high', 'لا يوجد حقل لرابط خرائط جوجل في الخطوة الأولى')
+// Since PR #129 (2026-12-04) every wizard takes its links in ONE box («ألصق رابطًا» + «أضف»),
+// one card per link; the older wizards had a field per kind. Use whichever the step shows.
+const oneBox = await inputBy(/ألصق رابطًا/)
+async function addLink(url) {
+  const box = await inputBy(/ألصق رابطًا/)
+  await box.fill(url)
+  await page.locator('.lb-add button[data-main]').click({ timeout: 5000 })
+  await page.waitForTimeout(700)
+  const msg = (await page.locator('.lb-msg').textContent().catch(() => '') || '').trim()
+  const cards = await page.locator('.lb-card').count()
+  note('أضاف رابطًا', { detail: `${url.slice(0, 60)} → ${cards} بطاقة${msg ? ' · ' + msg : ''}` })
+  return cards
+}
+const mapsBox = oneBox ? null : await inputBy(/خرائط جوجل/)
+const igBox = oneBox ? null : await inputBy(/إنستغرام/)
+if (!oneBox && !mapsBox) find('high', 'لا يوجد حقل لرابط خرائط جوجل في الخطوة الأولى')
 const linkRead = {}
 if (FIRST_LINK && mapsBox) {
   // the other form a Maps link takes: does the wizard read it?
@@ -270,8 +283,14 @@ if (FIRST_LINK && mapsBox) {
   await page.click('.zb-back').catch(() => {})
   await page.waitForTimeout(800)
 }
-if (mapsBox) { const b = await inputBy(/خرائط جوجل/); await b.fill(MAPS) }
-if (IG) { const b = await inputBy(/إنستغرام/); if (b) await b.fill(IG); else find('medium', 'لا يوجد حقل إنستغرام') }
+if (oneBox) {
+  let n = 0
+  if (MAPS) { const c = await addLink(MAPS); if (c <= n) find('high', 'رابط خرائط جوجل لم يُقبل في صندوق الروابط'); n = c }
+  if (IG) { const ig = /^https?:/.test(IG) ? IG : '@' + IG.replace(/^@/, ''); const c = await addLink(ig); if (c <= n) find('medium', 'حساب إنستغرام لم يُقبل في صندوق الروابط') }
+} else {
+  if (mapsBox) { const b = await inputBy(/خرائط جوجل/); await b.fill(MAPS) }
+  if (IG) { const b = await inputBy(/إنستغرام/); if (b) await b.fill(IG); else find('medium', 'لا يوجد حقل إنستغرام') }
+}
 note('لصق الروابط', { detail: `${MAPS.slice(0, 80)} · ${IG || '—'}` })
 await page.click('.zb-next')
 const readOk = await settle(/\/api\/niche\/(google|social)/, 180000)
