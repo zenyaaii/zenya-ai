@@ -252,6 +252,65 @@ npm run qa:pages -- --url https://beynoun.com/preview/restaurant/<id> --storage 
   restaurant site costs about $0.24 in all, a «خدمة أخرى» site about $0.18, a
   niche site about $0.12.
 
+## The deep check: every niche, by hand, every two weeks
+
+Anas, 2026-12-07, replacing the weekly run over every customer site («لا تفحص
+كل المواقع»): check the SYSTEM and how it works with every live niche, as a
+real person would, not as a crawler. Find where a button does nothing, where
+the page hangs, where two sections leave an empty band, where good photos
+were not fetched, whether page-to-page moves are smooth, whether booking works
+to the end, whether the design fits the niche it was built for, how easy the
+owner's side (editor, dashboard) is, and what is new since last time. End
+with a ranked list of what to improve.
+
+```bash
+npm run qa:deep                       # due only every other Monday (from 2026-12-07)
+npm run qa:deep -- --force --only barber,cafe
+node scripts/qa/hands.mjs --url <page> --out <dir> [--storage s] [--booking]   # one page, by hand
+```
+
+- **The account.** `team+qa@beynoun.com` (`scripts/qa/qa-account.mjs`), a
+  free account whose site limit was raised to 1000. No password is stored:
+  each run sets a fresh one through the management API (`SUPABASE_ACCESS_TOKEN`)
+  and signs in on `/login` like a person. Every site it holds is deleted at
+  the start and the end of a run, through the app's own delete (pictures too).
+- **The businesses.** A real one per niche from the leads list
+  (`/mnt/project-files/leads/arab-200/leads.json`, or `QA_LEADS`), a different
+  one each run. Spa has no lead of its own: a beauty centre stands in.
+- **Per niche:** `build-run.mjs` (the live wizard, real links, the build
+  button pressed), the site published from the owner's account under
+  `qa-<niche>-<date>-<run>.beynoun.com`, `hands.mjs --booking` on it as a
+  visitor, `site-pages.mjs` on every page, `hands.mjs` on its editor.
+- **Then** the dashboard (`/dashboard`, sites, bookings, settings) and
+  beynoun.com's own pages, as a visitor.
+- **`hands.mjs`** keeps a picture of each screen (`shots/<width>-NN.jpg`),
+  times the page in (LCP) and every stutter longer than 0.2 s, finds empty
+  bands between sections (a stacked hit test, so a photo behind a scrim
+  counts as filled), broken and soft pictures, presses every visible button
+  and times the first visible change (over 1 s reads as broken), follows
+  every link to our own pages and times the move from the tap to the new
+  page's words on screen (over 2.5 s is slow), and tells a smooth move inside
+  the app from a full reload (the blink a person sees), checks phone, WhatsApp
+  and map links, and books: a service, tomorrow, a time, name and number,
+  sent. On a preview the booking ends at «معاينة: لم يُرسل», which is right;
+  on a published site whose owner has no booking plan the form is replaced by
+  «احجز على واتساب», which it notes. Each button is tried on the page as it
+  first stood: after anything that changed the page it is opened afresh, and
+  a button that cannot be pressed is tried again on a fresh page (and through
+  the phone menu) before it counts.
+  It answers the cookie question first, as a person does, and leaves the
+  owner's preview bar alone.
+- **It collects, the session judges.** `summary.json` lists every finding;
+  the session that runs it LOOKS at the screenshots, says per niche whether
+  the design fits it, tries what `changes.txt` lists first, and writes the
+  ranked report (to «البحوث» like every report). Nothing on the site is
+  changed by a run: improvements are proposed with a sample first.
+- Cost: about $1.3 a run (one restaurant-type AI build ≈ $0.24 × 3, «خدمة
+  أخرى» ≈ $0.18, four niche builds ≈ $0.12 each).
+- Since PR #129 every wizard takes its links in ONE box («ألصق رابطًا» +
+  «أضف»); `build-run.mjs` adds them one by one there and falls back to the
+  old per-kind fields.
+
 ## What it does not do
 
 The agent never submits a form, presses a final build button, pastes a link

@@ -28,7 +28,8 @@
     "qa:wizards": "node scripts/qa/wizard.mjs",
     "qa:build": "node scripts/qa/build-run.mjs",
     "qa:pages": "node scripts/qa/site-pages.mjs",
-    "qa:weekly": "node scripts/qa/weekly.mjs"
+    "qa:weekly": "node scripts/qa/weekly.mjs",
+    "qa:deep": "node scripts/qa/deep.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",

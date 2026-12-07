@@ -29,7 +29,7 @@ fs.mkdirSync(OUT, { recursive: true })
 const LEFTOVERS = ['دار نُور', 'شارع غورو', 'الجميزة', 'reservations@restaurant.com', '555 0140', 'سامي خوري', 'فاحص', 'اختبار', 'lorem', 'undefined', 'NaN', '[object Object]', 'yourname', 'example.com']
 // a whole word, and NaN in its own case: «Hanan» is a reviewer, not a broken number
 const leftIn = (text, x) => (/^[A-Za-z]+$/.test(x) ? new RegExp(`\\b${x}\\b`, x === 'NaN' ? '' : 'i').test(text) : text.toLowerCase().includes(x.toLowerCase()))
-const SKIP = /احجز|احجزي|احجز الآن|بلّغ|المحرّر|المحرر|لوحة التحكم|فتح القائمة|إغلاق|اشترك|^\+?\d[\d\s]+$|@/
+const SKIP = /قبول الكل|رفض غير الأساسي|إدارة التفضيلات|^موافق$|^واتساب$|احجز|احجزي|احجز الآن|بلّغ|المحرّر|المحرر|لوحة التحكم|فتح القائمة|إغلاق|اشترك|^\+?\d[\d\s]+$|@/
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, (c) => '\\' + c)
 
 async function settle(page) {
