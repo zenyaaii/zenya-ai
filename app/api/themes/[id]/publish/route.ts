@@ -146,6 +146,26 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     metadata: { theme_id: theme.id, slug, business_type: businessType, trial_hosting: trialHosting } as any,
   })
 
+  // 5b. The free plan promises a month of bookings (pricing FAQ: «تجربة الحجوزات
+  // والتحليلات لمدة شهر»), but the clock only started when the owner found the
+  // button in the dashboard, so a new free site took bookings on WhatsApp only
+  // while its preview showed the booking form (found by the deep check,
+  // 2026-12-07; Anas: «اصلحه»). Start the month on the owner's first publish:
+  // the day the site goes live. Only when it never started (a replay or a
+  // second site cannot reset it), and never for a paid plan, which ignores it.
+  // Owners who published before this change keep what they have.
+  if (!theme.published_at && ['free', 'entry'].includes(String(profile?.plan || 'free'))) {
+    try {
+      await a
+        .from('profiles')
+        .update({ bookings_trial_started_at: now })
+        .eq('id', user.id)
+        .is('bookings_trial_started_at', null)
+    } catch (e) {
+      console.error('[publish] bookings trial start failed (non-fatal):', e)
+    }
+  }
+
   // 6. First publish only: send the live link. A re-publish (after an
   // unpublish, or a slug change) keeps published_at set and sends nothing.
   // Awaited because a serverless function can freeze once it responds; a
