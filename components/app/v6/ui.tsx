@@ -190,10 +190,12 @@ export function AreaChart({
     const root = el.current
     if (!root) return
     const n = st.current.slots
-    const L = smoothPath(y.map((v, i) => [X(i, n), v]))
+    // A new site has no visits yet: no points is an empty chart, not a path that starts with «L»
+    // (the browser throws on it; found by the deep check on a fresh test account, 2026-12-07).
+    const L = y.length ? smoothPath(y.map((v, i) => [X(i, n), v])) : ''
     root.querySelector('.ln')!.setAttribute('d', L)
-    root.querySelector('.ar')!.setAttribute('d', `${L} L${X(y.length - 1, n).toFixed(1)},${H} L${W},${H}Z`)
-    root.querySelector('.pv')!.setAttribute('d', p ? smoothPath(p.map((v, i) => [X(i, n), v])) : '')
+    root.querySelector('.ar')!.setAttribute('d', y.length ? `${L} L${X(y.length - 1, n).toFixed(1)},${H} L${W},${H}Z` : '')
+    root.querySelector('.pv')!.setAttribute('d', p && p.length ? smoothPath(p.map((v, i) => [X(i, n), v])) : '')
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
