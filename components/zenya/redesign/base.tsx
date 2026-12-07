@@ -393,10 +393,35 @@ export function Amount({ v, className = '' }: { v: string; className?: string })
   return <span className={'amt-v ltr ' + className}><span className="cur">$</span>{m[1]}{m[2] ? <span className="dec">{m[2]}</span> : null}</span>
 }
 
+/* Page to page on the «ليل» site (Anas picked ج, 2026-12-07). Every page link
+   here is a plain <a>, so each move is a full load. Two browser features make
+   that feel like one app, and both do nothing where they are not supported:
+   - the cross-document view transition: the old page fades into the new one
+     instead of a white blink (off under reduced motion);
+   - speculation rules: a page link is loaded ahead when the visitor's pointer
+     rests on it or presses it (moderate), so the tap lands on a ready page.
+     Never ahead: the API, auth, the dashboard and account, checkout, the
+     wizards and the builder, a customer's site, or a link marked otherwise. */
+export const SMOOTH_NAV_CSS = `@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.28s;animation-timing-function:cubic-bezier(.2,.7,.2,1)}}`
+export const SPECULATION_RULES = JSON.stringify({
+  prerender: [{
+    where: {
+      and: [
+        { href_matches: '/*' },
+        { not: { href_matches: ['/api/*', '/auth/*', '/dashboard', '/dashboard/*', '/account', '/account/*', '/settings', '/settings/*', '/checkout', '/checkout/*', '/theme/*', '/build', '/build/*', '/s/*'] } },
+        { not: { selector_matches: '[rel~=nofollow], [download], [target=_blank], [data-no-prerender]' } },
+      ],
+    },
+    eagerness: 'moderate',
+  }],
+})
+
 export function Root({ id, mode, css, children }: { id: string; mode: 'light' | 'dark'; css: string; children: ReactNode }) {
   return (
     <div className={'rd ' + id} data-mode={mode} dir="rtl" lang="ar">
-      <style dangerouslySetInnerHTML={{ __html: FONTS_CSS + BASE_CSS + css }} />
+      <style dangerouslySetInnerHTML={{ __html: FONTS_CSS + BASE_CSS + SMOOTH_NAV_CSS + css }} />
+      <script type="speculationrules" dangerouslySetInnerHTML={{ __html: SPECULATION_RULES }} />
       {children}
       <script dangerouslySetInnerHTML={{ __html: RUNTIME }} />
       <ScriptRevive />
