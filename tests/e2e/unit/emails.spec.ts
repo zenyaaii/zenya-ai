@@ -155,3 +155,54 @@ test('site published email — carries the live link and escapes the name', () =
 test('domain live email', () => {
   assertClean(domainLiveEmail({ domain: 'matjari.com' }), ['https://matjari.com'])
 })
+
+// ── 2026-12-07: pictures travel inside the email; colours survive dark mode ──
+import { embedBrandImages } from '../../../lib/email'
+import { authEmail, verifyHookSignature } from '../../../lib/auth-emails'
+import crypto from 'crypto'
+
+test('brand pictures are embedded as inline attachments', () => {
+  const { html } = welcomeEmail({ firstName: 'محمد' })
+  const out = embedBrandImages(html)
+  expect(out.html).toContain('cid:beynoun-head')
+  expect(out.html).toContain('cid:beynoun-foot')
+  expect(out.html).not.toContain('https://beynoun.com/brand/email-')
+  expect(out.attachments.map((a) => a.contentId).sort()).toEqual(['beynoun-foot', 'beynoun-head'])
+})
+
+test('every solid fill is also a background-image, and the button is paprika', () => {
+  const { html } = welcomeEmail({})
+  for (const m of html.matchAll(/background-color:(#[0-9A-Fa-f]{6})/g)) {
+    expect(html).toContain(`linear-gradient(${m[1]},${m[1]})`)
+  }
+  expect(html).toContain('bgcolor="#E2532A"')
+  expect(html).not.toContain('bgcolor="#F4EFE6" style="border-radius:999px')
+})
+
+test('copy: we build from a link, and the plain-text name carries its fatha', () => {
+  const w = welcomeEmail({ firstName: 'محمد' })
+  expect(w.html).toContain('رابطًا واحدًا')
+  expect(w.html).not.toMatch(/اكتب فكرتك|ولّد/)
+  expect(w.subject).toContain('بَـيْنون')
+  expect(w.html).not.toMatch(/(?<![َـ])بينون/)
+})
+
+test('auth emails render with the right links', () => {
+  const kinds = ['signup', 'recovery', 'magiclink', 'invite', 'email_change', 'reauthentication'] as const
+  for (const k of kinds) {
+    const m = authEmail(k, { siteUrl: 'https://beynoun.com/', tokenHash: 'abc123', token: '123456', email: 'a@b.co', newEmail: 'n@b.co' })
+    assertClean(m, [])
+    if (k === 'reauthentication') expect(m.html).toContain('123456')
+    else expect(m.html).toContain(`https://beynoun.com/auth/callback?token_hash=abc123&amp;type=${k}`.replace('&amp;', '&'))
+  }
+})
+
+test('send-email hook signature', () => {
+  const secret = 'v1,whsec_' + Buffer.from('k'.repeat(32)).toString('base64')
+  const raw = '{"x":1}', id = 'msg_1', ts = String(Math.floor(Date.now() / 1000))
+  const sig = crypto.createHmac('sha256', Buffer.from('k'.repeat(32))).update(`${id}.${ts}.${raw}`).digest('base64')
+  const h = (s: string) => new Headers({ 'webhook-id': id, 'webhook-timestamp': ts, 'webhook-signature': `v1,${s}` })
+  expect(verifyHookSignature(raw, h(sig), secret)).toBe(true)
+  expect(verifyHookSignature(raw + ' ', h(sig), secret)).toBe(false)
+  expect(verifyHookSignature(raw, h(sig), '')).toBe(false)
+})

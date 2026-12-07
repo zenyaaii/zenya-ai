@@ -91,7 +91,11 @@ export async function sendEmail(args: SendEmailArgs): Promise<SendEmailResult> {
       tags: args.tags,
     }
     if (args.text) payload.text = args.text
-    if (args.html) payload.html = args.html
+    if (args.html) {
+      const { html, attachments } = embedBrandImages(args.html)
+      payload.html = html
+      if (attachments.length) payload.attachments = attachments
+    }
     let r = await c.emails.send(payload)
     if (r.error && isUnverifiedDomainError(r.error.message) && payload.from !== LEGACY_FROM) {
       console.warn('[email] sender domain not verified, retrying from', LEGACY_FROM)
@@ -117,8 +121,16 @@ export async function sendEmail(args: SendEmailArgs): Promise<SendEmailResult> {
 
    Both marks are pictures, /brand/email-header-night.jpg and
    /brand/email-foot-night.png, because mail clients cannot be trusted with blur
-   or SVG: Outlook drops gradients, Gmail drops SVG and <link> fonts. With images
-   off, each cell's own background and the styled alt text «بينون» stand in.
+   or SVG: Outlook drops gradients, Gmail drops SVG and <link> fonts. sendEmail()
+   sends them INSIDE the email (inline attachments, cid:) so they show at once,
+   with no "download pictures" prompt. If a client still hides them, the cell's
+   own colour and the big styled alt text «بَـيْنون» stand in.
+
+   Dark mode: Outlook and Gmail rewrite background-color (cream AND near-black
+   both turned grey on Anas's iPhone, 2026-12-07, and the cream pill button
+   vanished). They leave background-image alone, so every solid fill is written
+   twice, as a colour and as a one-colour linear-gradient. The button is paprika,
+   a mid-tone that no dark mode inverts.
    Arabic / RTL throughout. */
 
 /** Where a reader writes back. Every send sets it as Reply-To too. */
@@ -128,8 +140,28 @@ const HEADER_IMG = 'https://beynoun.com/brand/email-header-night.jpg'
 const FOOT_IMG = 'https://beynoun.com/brand/email-foot-night.png'
 const FONT = `'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif`
 
+/** The two brand pictures travel inside the email as inline attachments, so a
+ *  mail app shows them with the text instead of asking to download them.
+ *  Resend fetches each one from `path` and the HTML points at it by cid:. */
+const BRAND_IMAGES = [
+  { url: HEADER_IMG, cid: 'beynoun-head', filename: 'beynoun-head.jpg' },
+  { url: FOOT_IMG, cid: 'beynoun-foot', filename: 'beynoun-foot.png' },
+]
+export function embedBrandImages(html: string): {
+  html: string
+  attachments: { path: string; filename: string; contentId: string }[]
+} {
+  const attachments: { path: string; filename: string; contentId: string }[] = []
+  for (const img of BRAND_IMAGES) {
+    if (!html.includes(img.url)) continue
+    html = html.split(img.url).join(`cid:${img.cid}`)
+    attachments.push({ path: img.url, filename: img.filename, contentId: img.cid })
+  }
+  return { html, attachments }
+}
+
 /** Shared chrome so every transactional email matches the auth templates. */
-function emailShell(opts: {
+export function emailShell(opts: {
   title: string
   eyebrow: string
   heading: string
@@ -142,16 +174,16 @@ function emailShell(opts: {
   return `
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="color-scheme" content="dark"/><meta name="supported-color-schemes" content="dark"/><link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&amp;family=IBM+Plex+Sans+Arabic:wght@400;500;700&amp;display=swap" rel="stylesheet"/><style>@media only screen and (max-width:600px){.bm-d{display:none!important}.bm-m{display:block!important;max-height:none!important;overflow:visible!important}.bm-cap{border-radius:12px 12px 0 0!important}.bm-lines{padding-left:24px!important;padding-right:24px!important}}</style><title>${esc(title)}</title></head>
-<body style="margin:0;padding:0;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;background:#0F0D0A;color:#F4EFE6;direction:rtl;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#0F0D0A" style="background:#0F0D0A;padding:32px 12px;direction:rtl;"><tr><td align="center"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" bgcolor="#1A1713" style="max-width:560px;width:100%;background:#1A1713;border:1px solid #2E2922;border-radius:20px;overflow:hidden;">
-    <tr><td bgcolor="#16120D" style="padding:0;background:#16120D;line-height:0;font-size:0;"><img src="${HEADER_IMG}" alt="بينون" width="560" height="112" style="display:block;width:100%;max-width:560px;height:auto;border:0;font-family:'Amiri','Noto Naskh Arabic','Geeza Pro','Traditional Arabic',serif;font-size:24px;line-height:112px;font-weight:700;color:#F4EFE6;text-align:right;"/></td></tr>
-    <tr><td style="padding:26px 40px 8px;text-align:right;font-family:${FONT};">
+<body style="margin:0;padding:0;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;background-color:#0F0D0A;background-image:linear-gradient(#0F0D0A,#0F0D0A);color:#F4EFE6;direction:rtl;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#0F0D0A" style="background-color:#0F0D0A;background-image:linear-gradient(#0F0D0A,#0F0D0A);padding:32px 12px;direction:rtl;"><tr><td align="center"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" bgcolor="#1A1713" style="max-width:560px;width:100%;background-color:#1A1713;background-image:linear-gradient(#1A1713,#1A1713);border:1px solid #2E2922;border-radius:20px;overflow:hidden;">
+    <tr><td align="center" bgcolor="#2A1409" style="padding:0;background-color:#2A1409;background-image:linear-gradient(#2A1409,#2A1409);line-height:0;font-size:0;text-align:center;"><img src="${HEADER_IMG}" alt="بَـيْنون" width="560" height="112" style="display:block;width:100%;max-width:560px;height:auto;border:0;font-family:'Amiri','Noto Naskh Arabic','Geeza Pro','Traditional Arabic',serif;font-size:34px;line-height:112px;font-weight:700;color:#F4EFE6;text-align:center;"/></td></tr>
+    <tr><td bgcolor="#1A1713" style="background-color:#1A1713;background-image:linear-gradient(#1A1713,#1A1713);padding:26px 40px 8px;text-align:right;font-family:${FONT};">
       <p style="margin:0 0 12px;font-size:13px;font-weight:600;color:#A39A8D;"><span style="color:#E2532A;font-size:10px;">&#9670;</span>&nbsp;&nbsp;${eyebrow}</p>
       <h1 style="margin:0 0 18px;font-family:'Amiri','Noto Naskh Arabic','Geeza Pro','Traditional Arabic',serif;font-size:30px;line-height:1.4;font-weight:700;color:#F4EFE6;">${heading}</h1>
       ${bodyHtml}
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 30px;"><tr><td bgcolor="#F4EFE6" style="border-radius:999px;background:#F4EFE6;"><a href="${ctaHref}" style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:700;color:#16120D;text-decoration:none;border-radius:999px;">${ctaLabel}</a></td></tr></table>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 30px;"><tr><td bgcolor="#E2532A" style="border-radius:999px;background-color:#E2532A;background-image:linear-gradient(#E2532A,#E2532A);"><a href="${ctaHref}" style="display:inline-block;padding:14px 32px;font-size:15px;font-weight:700;color:#16120D;text-decoration:none;border-radius:999px;">${ctaLabel}</a></td></tr></table>
       ${footnoteHtml ? `<div style="padding:0 0 28px;">${footnoteHtml}</div>` : ''}
     </td></tr>
-    <tr><td bgcolor="#1A1713" style="padding:0;line-height:0;font-size:0;"><img src="${FOOT_IMG}" alt="بينون" width="560" height="140" style="display:block;width:100%;max-width:560px;height:auto;border:0;font-family:'Amiri','Noto Naskh Arabic','Geeza Pro','Traditional Arabic',serif;font-size:64px;line-height:140px;font-weight:700;color:#F4EFE6;text-align:center;"/></td></tr><tr><td class="bm-lines" bgcolor="#F4EFE6" style="background:#F4EFE6;padding:12px 40px 28px;text-align:right;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;"><p style="margin:0 0 6px;font-size:12px;line-height:1.7;color:#5F574D;">بينون، منشئ المواقع · <a href="https://beynoun.com" style="color:#16120D;text-decoration:none;">beynoun.com</a></p><p style="margin:0;font-size:12px;line-height:1.7;color:#8A8074;">للسؤال أو المساعدة: ردّ على هذه الرسالة، أو اكتب إلى <a href="mailto:${SUPPORT_EMAIL}" style="color:#5F574D;">${SUPPORT_EMAIL}</a> · <a href="https://beynoun.com/privacy" style="color:#5F574D;">الخصوصية</a> · <a href="https://beynoun.com/terms" style="color:#5F574D;">الشروط</a></p></td></tr>
+    <tr><td align="center" bgcolor="#1A1713" style="padding:0;background-color:#1A1713;background-image:linear-gradient(#1A1713,#1A1713);line-height:0;font-size:0;text-align:center;"><img src="${FOOT_IMG}" alt="بَـيْنون" width="560" height="140" style="display:block;width:100%;max-width:560px;height:auto;border:0;font-family:'Amiri','Noto Naskh Arabic','Geeza Pro','Traditional Arabic',serif;font-size:64px;line-height:140px;font-weight:700;color:#F4EFE6;text-align:center;"/></td></tr><tr><td class="bm-lines" bgcolor="#F4EFE6" style="background-color:#F4EFE6;background-image:linear-gradient(#F4EFE6,#F4EFE6);padding:12px 40px 28px;text-align:right;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;"><p style="margin:0 0 6px;font-size:12px;line-height:1.7;color:#5F574D;">بَـيْنون · نبني موقعك، وننشره، وندير معك ما بعده · <a href="https://beynoun.com" style="color:#5F574D;font-weight:700;text-decoration:none;">beynoun.com</a></p><p style="margin:0;font-size:12px;line-height:1.7;color:#5F574D;">للسؤال أو المساعدة: ردّ على هذه الرسالة، أو اكتب إلى <a href="mailto:${SUPPORT_EMAIL}" style="color:#5F574D;">${SUPPORT_EMAIL}</a> · <a href="https://beynoun.com/privacy" style="color:#5F574D;">الخصوصية</a> · <a href="https://beynoun.com/terms" style="color:#5F574D;">الشروط</a></p></td></tr>
   </table>
   
   </td></tr></table>
@@ -180,20 +212,20 @@ export function domainPurchasedEmail(args: {
   const text = [
     `شكرًا لك!`,
     ``,
-    `تم تسجيل نطاقك ${domain} بنجاح وربطه بموقعك على بينون.`,
+    `تم تسجيل نطاقك ${domain} بنجاح وربطه بموقعك على بَـيْنون.`,
     `المدة: ${yearWord} · ينتهي في: ${expiry}`,
     ``,
     `قد يستغرق تفعيل شهادة الأمان (SSL) بضع دقائق، وبعدها يصبح موقعك مباشرًا على نطاقك الجديد.`,
     `أدِر نطاقاتك من: ${manageUrl}`,
     ``,
-    `— بينون`,
+    `— بَـيْنون`,
   ].join('\n')
 
   const bodyHtml = `
     <p style="margin:0 0 20px; font-size:16px; line-height:1.85; color:#CFC6B8;">
       شكرًا لك! تم تسجيل نطاقك <strong style="color:#F4EFE6;">${domain}</strong> بنجاح وربطه بموقعك. قد يستغرق تفعيل شهادة الأمان (SSL) بضع دقائق، وبعدها يصبح موقعك مباشرًا على نطاقك الجديد.
     </p>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 26px;background:#221E19;border:1px solid #2E2922;border-radius:12px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 26px;background-color:#221E19;background-image:linear-gradient(#221E19,#221E19);border:1px solid #2E2922;border-radius:12px;">
       <tr><td style="padding:16px 18px;text-align:right;">
         <p style="margin:0 0 6px;font-size:13px;color:#A39A8D;">النطاق: <strong style="color:#F4EFE6;direction:ltr;display:inline-block;">${domain}</strong></p>
         <p style="margin:0 0 6px;font-size:13px;color:#A39A8D;">المدة: <strong style="color:#F4EFE6;">${yearWord}</strong></p>
@@ -241,14 +273,14 @@ export function domainRefundEmail(args: {
     `يمكنك تجربة نطاق آخر في أي وقت من: ${manageUrl}`,
     ``,
     `نعتذر عن الإزعاج، ونحن هنا للمساعدة إن احتجت أي شيء.`,
-    `— بينون`,
+    `— بَـيْنون`,
   ].join('\n')
 
   const bodyHtml = `
     <p style="margin:0 0 20px; font-size:16px; line-height:1.85; color:#CFC6B8;">
       حاولنا تسجيل النطاق <strong style="color:#F4EFE6;direction:ltr;display:inline-block;">${domain}</strong>، لكن لم تكتمل العملية لدى جهة التسجيل — لذلك أعدنا إليك كامل المبلغ تلقائيًا. لم نأخذ منك شيئًا.
     </p>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 26px;background:#221E19;border:1px solid #2E2922;border-radius:12px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 26px;background-color:#221E19;background-image:linear-gradient(#221E19,#221E19);border:1px solid #2E2922;border-radius:12px;">
       <tr><td style="padding:16px 18px;text-align:right;">
         <p style="margin:0 0 6px;font-size:13px;color:#A39A8D;">المبلغ المُعاد: <strong style="color:#F4EFE6;">${amount}</strong></p>
         <p style="margin:0;font-size:13px;color:#A39A8D;">قد يستغرق ظهوره في كشف حسابك من ٥ إلى ١٠ أيام عمل حسب البنك.</p>
@@ -281,37 +313,37 @@ export function announcementEmail(args?: {
   const manageUrl = args?.manageUrl || 'https://beynoun.com/dashboard'
   const greeting = args?.firstName ? `أهلًا ${args.firstName}،` : 'أهلًا بك،'
 
-  const subject = 'بينون بحُلّة جديدة ✨'
+  const subject = 'بَـيْنون بحُلّة جديدة ✨'
 
   const text = [
     greeting,
     '',
-    'جدّدنا بينون بالكامل — هوية جديدة، تصميم أوضح، ورسائل أجمل.',
-    'وأضفنا زر «جرّب مثالاً جاهزًا» في منشئ المواقع: ابدأ من مثال جاهز، عدّله، وولّد موقعك في ثوانٍ.',
+    'جدّدنا بَـيْنون بالكامل — هوية جديدة، تصميم أوضح، ورسائل أجمل.',
+    'ونظامنا يبني موقعك من رابط واحد ترسله لنا، ثم ننشره وندير معك ما بعده.',
     '',
     `عُد وجرّبها الآن: ${manageUrl}`,
     '',
     'لأي استفسار راسلنا على team@beynoun.com',
-    '— بينون (Musannef)',
+    '— بَـيْنون (Musannef)',
   ].join('\n')
 
   const bodyHtml = `
     <p style="margin:0 0 18px; font-size:16px; line-height:1.85; color:#CFC6B8;">${greeting}</p>
     <p style="margin:0 0 18px; font-size:16px; line-height:1.85; color:#CFC6B8;">
-      جدّدنا <strong style="color:#F4EFE6;">بينون</strong> بالكامل — هوية جديدة، تصميم أوضح، ورسائل بريد أجمل تطابق موقعنا.
+      جدّدنا <strong style="color:#F4EFE6;">بَـيْنون</strong> بالكامل — هوية جديدة، تصميم أوضح، ورسائل بريد أجمل تطابق موقعنا.
     </p>
     <p style="margin:0 0 22px; font-size:16px; line-height:1.85; color:#CFC6B8;">
-      والأهم: أضفنا زر <strong style="color:#F4EFE6;">«جرّب مثالاً جاهزًا»</strong> في منشئ المواقع — ابدأ من مثال جاهز، عدّل الاسم والتفاصيل، وولّد موقعك في ثوانٍ بدل صفحة فارغة.
+      ونظامنا يبني موقعك من <strong style="color:#F4EFE6;">رابط واحد</strong> ترسله لنا: نقرؤه، ونبني موقعك، وننشره، وندير معك ما بعده.
     </p>`
 
   const html = emailShell({
-    title: 'بينون بحُلّة جديدة',
+    title: 'بَـيْنون بحُلّة جديدة',
     eyebrow: 'جديد',
-    heading: 'بينون بحُلّة جديدة',
+    heading: 'بَـيْنون بحُلّة جديدة',
     bodyHtml,
     ctaHref: manageUrl,
-    ctaLabel: 'عُد إلى بينون',
-    footnoteHtml: `<p style="margin:0;font-size:13px;line-height:1.8;color:#A39A8D;">تصلك هذه الرسالة لأن لديك حسابًا في بينون. لأي استفسار راسلنا على <a href="mailto:team@beynoun.com" style="color:#F4EFE6;text-decoration:none;">team@beynoun.com</a>.</p>`,
+    ctaLabel: 'عُد إلى بَـيْنون',
+    footnoteHtml: `<p style="margin:0;font-size:13px;line-height:1.8;color:#A39A8D;">تصلك هذه الرسالة لأن لديك حسابًا في بَـيْنون. لأي استفسار راسلنا على <a href="mailto:team@beynoun.com" style="color:#F4EFE6;text-decoration:none;">team@beynoun.com</a>.</p>`,
   })
 
   return { subject, text, html }
@@ -346,11 +378,11 @@ export function paymentReceiptEmail(args: {
   const taxLabel = taxCents > 0 ? `ضريبة القيمة المضافة (${rate}% شامل)` : ''
 
   const itemName = {
-    onetime: 'بينون برو — وصول مدى الحياة',
+    onetime: 'بَـيْنون برو — وصول مدى الحياة',
     hosting: 'الاستضافة الكاملة — اشتراك شهري',
-    starter: 'بينون Starter — اشتراك شهري',
-    pro: 'بينون Pro — اشتراك شهري مع الاستضافة',
-    entry: 'بينون Entry — فتح التوليد (دفعة واحدة)',
+    starter: 'بَـيْنون Starter — اشتراك شهري',
+    pro: 'بَـيْنون Pro — اشتراك شهري مع الاستضافة',
+    entry: 'بَـيْنون Entry — فتح التوليد (دفعة واحدة)',
   }[plan]
 
   let dateStr = ''
@@ -368,7 +400,7 @@ export function paymentReceiptEmail(args: {
     entry: 'شكرًا لك! تم استلام دفعتك وفتح التوليد في حسابك. هذا إيصال رسمي بعمليتك.',
   }[plan]
 
-  const subject = `إيصال الدفع من بينون — ${total}`
+  const subject = `إيصال الدفع من بَـيْنون — ${total}`
 
   const text = [
     'شكرًا لك! تم استلام دفعتك.',
@@ -384,11 +416,11 @@ export function paymentReceiptEmail(args: {
     `لوحة التحكم: ${manageUrl}`,
     'لأي استفسار: team@beynoun.com',
     '',
-    '— بينون (Musannef)',
+    '— بَـيْنون (Musannef)',
   ].filter((l) => l !== null).join('\n')
 
   const summary = `
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 22px;background:#221E19;border:1px solid #2E2922;border-radius:12px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 22px;background-color:#221E19;background-image:linear-gradient(#221E19,#221E19);border:1px solid #2E2922;border-radius:12px;">
       <tr><td style="padding:16px 18px;">
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
           <tr>
@@ -425,7 +457,7 @@ export function paymentReceiptEmail(args: {
     <p style="margin:0;font-size:12px;color:#A39A8D;">رقم الإيصال: <strong style="color:#CFC6B8;direction:ltr;display:inline-block;">${receiptNumber}</strong></p>`
 
   const html = emailShell({
-    title: `إيصال الدفع من بينون`,
+    title: `إيصال الدفع من بَـيْنون`,
     eyebrow: 'إيصال الدفع',
     heading: 'شكرًا لك! تم استلام دفعتك',
     bodyHtml,
@@ -433,7 +465,7 @@ export function paymentReceiptEmail(args: {
     ctaLabel: 'الذهاب إلى لوحة التحكم',
     footnoteHtml: `<p style="margin:0;font-size:13px;line-height:1.8;color:#A39A8D;">${
       {
-        onetime: 'هذا إيصال عن شرائك خطة بينون برو مدى الحياة.',
+        onetime: 'هذا إيصال عن شرائك خطة بَـيْنون برو مدى الحياة.',
         hosting: 'هذا إيصال عن اشتراكك الشهري في الاستضافة الكاملة.',
         starter: 'هذا إيصال عن اشتراكك الشهري في خطة Starter.',
         pro: 'هذا إيصال عن اشتراكك الشهري في خطة Pro.',
@@ -458,7 +490,7 @@ export function passwordChangedEmail(args: {
   const { email } = args
   const secureUrl = args.secureUrl || 'https://beynoun.com/login'
 
-  const subject = 'تم تغيير كلمة مرور حسابك في بينون'
+  const subject = 'تم تغيير كلمة مرور حسابك في بَـيْنون'
 
   const text = [
     `مرحبًا،`,
@@ -469,14 +501,14 @@ export function passwordChangedEmail(args: {
     `لم تقم بهذا التغيير؟ أمّن حسابك فورًا بإعادة تعيين كلمة المرور من: ${secureUrl}`,
     `وراسلنا على team@beynoun.com`,
     ``,
-    `— بينون`,
+    `— بَـيْنون`,
   ].join('\n')
 
   const bodyHtml = `
     <p style="margin:0 0 20px; font-size:16px; line-height:1.85; color:#CFC6B8;">
       هذا تأكيد بأن كلمة المرور لحسابك <strong style="color:#F4EFE6;direction:ltr;display:inline-block;">${email}</strong> قد تغيّرت للتو. إن كنت أنت من قام بذلك، فلا حاجة لأي إجراء.
     </p>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 26px;background:#221E19;border:1px solid #2E2922;border-radius:12px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 26px;background-color:#221E19;background-image:linear-gradient(#221E19,#221E19);border:1px solid #2E2922;border-radius:12px;">
       <tr><td style="padding:16px 18px;text-align:right;">
         <p style="margin:0;font-size:13px;line-height:1.8;color:#A39A8D;">لأمانك، لن نُرسل لك كلمة المرور أبدًا عبر البريد، ولن نطلبها منك.</p>
       </td></tr>
@@ -516,7 +548,7 @@ export function domainExpiringEmail(args: {
     ``,
     `إن لم تجدِّده، سيتوقف النطاق عن العمل ويمكن لشخص آخر تسجيله بعد فترة سماح قصيرة.`,
     ``,
-    `— بينون`,
+    `— بَـيْنون`,
   ].join('\n')
 
   const html = emailShell({
@@ -548,37 +580,37 @@ export function welcomeEmail(args: {
   const genWord = limit === 1 ? 'موقع مجاني واحد' : limit === 2 ? 'موقعين مجانيين' : `${limit} مواقع مجانية`
   const greeting = args.firstName ? `أهلًا ${args.firstName}،` : 'أهلًا بك،'
 
-  const subject = 'أهلًا بك في بينون 👋'
+  const subject = 'أهلًا بك في بَـيْنون 👋'
 
   const text = [
     greeting,
     '',
-    'يسعدنا انضمامك إلى بينون — منشئ المواقع.',
-    `حسابك جاهز، ولديك ${genWord} لتبدأ بها فورًا.`,
+    'يسعدنا انضمامك إلى بَـيْنون. نحن نبني موقع نشاطك، وننشره، وندير معك كل ما يأتي بعده.',
+    `حسابك جاهز، ولديك ${genWord} لتبدأ بها.`,
     '',
-    'اكتب فكرتك، أو ابدأ من مثال جاهز، وولّد موقعًا احترافيًا في ثوانٍ.',
+    'أرسل لنا رابطًا واحدًا لنشاطك: موقعك القديم، أو حسابك في إنستغرام، أو صفحتك في Google. نقرؤه نحن ونأخذ منه الاسم والقائمة والصور وطرق التواصل، وتُكمل أنت ما ينقص، ثم نبني لك موقعك.',
     `ابدأ من هنا: ${manageUrl}`,
     '',
     'لأي سؤال راسلنا على team@beynoun.com — نحن هنا للمساعدة.',
-    '— بينون',
+    '— بَـيْنون',
   ].join('\n')
 
   const bodyHtml = `
     <p style="margin:0 0 18px; font-size:16px; line-height:1.85; color:#CFC6B8;">${greeting}</p>
     <p style="margin:0 0 18px; font-size:16px; line-height:1.85; color:#CFC6B8;">
-      يسعدنا انضمامك إلى <strong style="color:#F4EFE6;">بينون</strong> — منشئ المواقع. حسابك جاهز، ولديك <strong style="color:#F4EFE6;">${genWord}</strong> لتبدأ بها فورًا.
+      يسعدنا انضمامك إلى <strong style="color:#F4EFE6;">بَـيْنون</strong>. نحن نبني موقع نشاطك، وننشره، وندير معك كل ما يأتي بعده. حسابك جاهز، ولديك <strong style="color:#F4EFE6;">${genWord}</strong> لتبدأ بها.
     </p>
     <p style="margin:0 0 22px; font-size:16px; line-height:1.85; color:#CFC6B8;">
-      اكتب فكرتك، أو ابدأ من <strong style="color:#F4EFE6;">مثال جاهز</strong>، وعدّله، وولّد موقعًا احترافيًا في ثوانٍ — بلا صفحة فارغة ولا كود.
+      أرسل لنا <strong style="color:#F4EFE6;">رابطًا واحدًا</strong> لنشاطك: موقعك القديم، أو حسابك في إنستغرام، أو صفحتك في Google. نقرؤه نحن ونأخذ منه الاسم والقائمة والصور وطرق التواصل، وتُكمل أنت ما ينقص، ثم نبني لك موقعك.
     </p>`
 
   const html = emailShell({
-    title: 'أهلًا بك في بينون',
+    title: 'أهلًا بك في بَـيْنون',
     eyebrow: 'مرحبًا',
-    heading: 'أهلًا بك في بينون',
+    heading: 'أهلًا بك في بَـيْنون',
     bodyHtml,
     ctaHref: manageUrl,
-    ctaLabel: 'ابدأ إنشاء موقعك',
+    ctaLabel: 'ابدأ بناء موقعك',
     footnoteHtml: `<p style="margin:0;font-size:13px;line-height:1.8;color:#A39A8D;">تحتاج مساعدة في إطلاق أول موقع؟ راسلنا على <a href="mailto:team@beynoun.com" style="color:#F4EFE6;text-decoration:none;">team@beynoun.com</a> ويسعدنا أن نأخذ بيدك.</p>`,
   })
 
@@ -630,7 +662,7 @@ export function bookingReceivedEmail(args: {
     '',
     `كل حجوزاتك: ${manageUrl}`,
     '',
-    '— بينون',
+    '— بَـيْنون',
   ].join('\n')
 
   const bodyHtml = `
@@ -641,7 +673,7 @@ export function bookingReceivedEmail(args: {
     <table role="presentation" style="width:100%; border-collapse:collapse; margin:0 0 18px;">
       ${facts.map(([k, v]) => `<tr><td style="padding:6px 0; font-size:15px; color:#A39A8D; white-space:nowrap;">${k}</td><td style="padding:6px 12px 6px 0; font-size:15px; color:#F4EFE6; font-weight:700;">${esc(v)}</td></tr>`).join('')}
     </table>
-    ${args.message ? `<p style="margin:0 0 22px; padding:12px 14px; background:#24201A; border-radius:10px; font-size:15px; line-height:1.8; color:#CFC6B8;">${esc(args.message)}</p>` : ''}`
+    ${args.message ? `<p style="margin:0 0 22px; padding:12px 14px; background-color:#24201A;background-image:linear-gradient(#24201A,#24201A); border-radius:10px; font-size:15px; line-height:1.8; color:#CFC6B8;">${esc(args.message)}</p>` : ''}`
 
   const html = emailShell({
     title: subject,
@@ -680,7 +712,7 @@ export function reviewReceivedEmail(args: {
     '',
     `التقييمات: ${manageUrl}`,
     '',
-    '— بينون',
+    '— بَـيْنون',
   ].join('\n')
 
   const bodyHtml = `
@@ -717,33 +749,33 @@ export function trialReminderEmail(args: {
   const remWord = remaining === 1 ? 'موقع مجاني واحد' : remaining === 2 ? 'موقعان مجانيان' : `${remaining} مواقع مجانية`
   const greeting = args.firstName ? `أهلًا ${args.firstName}،` : 'أهلًا بك،'
 
-  const subject = `لا يزال لديك ${remWord} في بينون`
+  const subject = `لا يزال لديك ${remWord} في بَـيْنون`
 
   const text = [
     greeting,
     '',
-    `حسابك في بينون جاهز، ولا يزال لديك ${remWord} في الباقة المجانية.`,
-    'لا تدع فكرتك تنتظر — اكتبها، أو ابدأ من مثال جاهز، وولّد موقعك في ثوانٍ.',
+    `حسابك في بَـيْنون جاهز، ولا يزال لديك ${remWord} في الباقة المجانية.`,
+    'أرسل لنا رابط نشاطك، ونحن نقرؤه ونبني موقعك وننشره.',
     '',
     `تابع من حيث توقفت: ${manageUrl}`,
     '',
-    '— بينون',
+    '— بَـيْنون',
   ].join('\n')
 
   const bodyHtml = `
     <p style="margin:0 0 18px; font-size:16px; line-height:1.85; color:#CFC6B8;">${greeting}</p>
     <p style="margin:0 0 22px; font-size:16px; line-height:1.85; color:#CFC6B8;">
-      حسابك في بينون جاهز، ولا يزال لديك <strong style="color:#F4EFE6;">${remWord}</strong> في الباقة المجانية. لا تدع فكرتك تنتظر — اكتبها، أو ابدأ من مثال جاهز، وولّد موقعك الاحترافي في ثوانٍ.
+      حسابك في بَـيْنون جاهز، ولا يزال لديك <strong style="color:#F4EFE6;">${remWord}</strong> في الباقة المجانية. أرسل لنا رابط نشاطك، ونحن نقرؤه ونبني موقعك وننشره.
     </p>`
 
   const html = emailShell({
-    title: 'لا يزال لديك مواقع مجانية في بينون',
+    title: 'لا يزال لديك مواقع مجانية في بَـيْنون',
     eyebrow: 'الباقة المجانية',
     heading: `لا يزال لديك ${remWord}`,
     bodyHtml,
     ctaHref: manageUrl,
     ctaLabel: 'أكمل إنشاء موقعك',
-    footnoteHtml: `<p style="margin:0;font-size:13px;line-height:1.8;color:#A39A8D;">تصلك هذه الرسالة مرة واحدة فقط. مع خطة Starter أو Pro تولّد مواقع بلا حدود.</p>`,
+    footnoteHtml: `<p style="margin:0;font-size:13px;line-height:1.8;color:#A39A8D;">تصلك هذه الرسالة مرة واحدة فقط. مع خطة Starter أو Pro نبني لك مواقع بلا حدود.</p>`,
   })
 
   return { subject, text, html }
@@ -764,33 +796,33 @@ export function quotaReachedEmail(args: {
   const genWord = limit === 1 ? 'موقعك المجاني' : limit === 2 ? 'موقعيك المجانيين' : `مواقعك المجانية الـ${limit}`
   const greeting = args.firstName ? `أهلًا ${args.firstName}،` : 'أهلًا بك،'
 
-  const subject = 'استخدمت مواقعك المجانية في بينون'
+  const subject = 'استخدمت مواقعك المجانية في بَـيْنون'
 
   const text = [
     greeting,
     '',
     `لقد استخدمت ${genWord} بالكامل — نأمل أن تكون النتائج أعجبتك!`,
-    'مع خطة Starter أو Pro تولّد مواقع بلا حدود، وتربط نطاقك الخاص، وتستقبل الحجوزات.',
+    'مع خطة Starter أو Pro نبني لك مواقع بلا حدود، وتربط نطاقك الخاص، وتستقبل الحجوزات.',
     '',
     `طالع الخطط: ${upgradeUrl}`,
     '',
     'مواقعك التي أنشأتها تبقى محفوظة ومنشورة كما هي.',
-    '— بينون',
+    '— بَـيْنون',
   ].join('\n')
 
   const bodyHtml = `
     <p style="margin:0 0 18px; font-size:16px; line-height:1.85; color:#CFC6B8;">${greeting}</p>
     <p style="margin:0 0 18px; font-size:16px; line-height:1.85; color:#CFC6B8;">
-      لقد استخدمت <strong style="color:#F4EFE6;">${genWord}</strong> بالكامل — نأمل أن تكون النتائج أعجبتك! مع خطة Starter أو Pro تولّد مواقع <strong style="color:#F4EFE6;">بلا حدود</strong>، وتربط نطاقك الخاص، وتستقبل الحجوزات.
+      لقد استخدمت <strong style="color:#F4EFE6;">${genWord}</strong> بالكامل — نأمل أن تكون النتائج أعجبتك! مع خطة Starter أو Pro نبني لك مواقع <strong style="color:#F4EFE6;">بلا حدود</strong>، وتربط نطاقك الخاص، وتستقبل الحجوزات.
     </p>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 26px;background:#221E19;border:1px solid #2E2922;border-radius:12px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 26px;background-color:#221E19;background-image:linear-gradient(#221E19,#221E19);border:1px solid #2E2922;border-radius:12px;">
       <tr><td style="padding:16px 18px;text-align:right;">
         <p style="margin:0;font-size:13px;line-height:1.8;color:#A39A8D;">مواقعك التي أنشأتها تبقى محفوظة ومنشورة كما هي. لن تفقد أي شيء.</p>
       </td></tr>
     </table>`
 
   const html = emailShell({
-    title: 'استخدمت مواقعك المجانية في بينون',
+    title: 'استخدمت مواقعك المجانية في بَـيْنون',
     eyebrow: 'الباقة المجانية',
     heading: 'استخدمت مواقعك المجانية',
     bodyHtml,
@@ -825,28 +857,28 @@ export function hostingExpiringEmail(args: {
     endStr = new Date(args.endDate).toLocaleDateString('ar', { year: 'numeric', month: 'long', day: 'numeric' })
   } catch { /* keep ISO fallback */ }
 
-  const subject = `اشتراكك في بينون ينتهي ${when}`
+  const subject = `اشتراكك في بَـيْنون ينتهي ${when}`
 
   const text = [
     greeting,
     '',
-    `اشتراكك في بينون ينتهي ${when} (${endStr}).`,
-    'بعدها يرجع حسابك إلى الباقة المجانية. مواقعك تبقى منشورة، لكن تعود شارة «صُنع ببينون» وتتوقف مزايا خطتك.',
+    `اشتراكك في بَـيْنون ينتهي ${when} (${endStr}).`,
+    'بعدها يرجع حسابك إلى الباقة المجانية. مواقعك تبقى منشورة، لكن تعود شارة «صُنع ببَـيْنون» وتتوقف مزايا خطتك.',
     '',
     `لتبقى على خطتك، جدّد اشتراكك من: ${manageUrl}`,
     '',
-    '— بينون',
+    '— بَـيْنون',
   ].join('\n')
 
   const bodyHtml = `
     <p style="margin:0 0 18px;font-size:16px;line-height:1.85;color:#CFC6B8;">${greeting}</p>
     <p style="margin:0 0 20px;font-size:16px;line-height:1.85;color:#CFC6B8;">
-      اشتراكك في بينون ينتهي <strong style="color:#F4EFE6;">${when}</strong>. بعدها يرجع حسابك إلى الباقة المجانية.
+      اشتراكك في بَـيْنون ينتهي <strong style="color:#F4EFE6;">${when}</strong>. بعدها يرجع حسابك إلى الباقة المجانية.
     </p>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 26px;background:#221E19;border:1px solid #2E2922;border-radius:12px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 26px;background-color:#221E19;background-image:linear-gradient(#221E19,#221E19);border:1px solid #2E2922;border-radius:12px;">
       <tr><td style="padding:16px 18px;text-align:right;">
         <p style="margin:0 0 6px;font-size:13px;color:#A39A8D;">ينتهي في: <strong style="color:#F4EFE6;">${endStr}</strong></p>
-        <p style="margin:0;font-size:13px;line-height:1.8;color:#A39A8D;">مواقعك تبقى منشورة ومحفوظة. ما يتوقف: مزايا خطتك، وتعود شارة «صُنع ببينون» أسفل مواقعك.</p>
+        <p style="margin:0;font-size:13px;line-height:1.8;color:#A39A8D;">مواقعك تبقى منشورة ومحفوظة. ما يتوقف: مزايا خطتك، وتعود شارة «صُنع ببَـيْنون» أسفل مواقعك.</p>
       </td></tr>
     </table>`
 
@@ -870,26 +902,26 @@ export function hostingExpiringEmail(args: {
 export function accountDeletedEmail(args: {
   email: string
 }): { subject: string; text: string; html: string } {
-  const subject = 'تم حذف حسابك في بينون'
+  const subject = 'تم حذف حسابك في بَـيْنون'
 
   const text = [
     `مرحبًا،`,
     ``,
-    `تم حذف حسابك في بينون (${args.email}) نهائيًا وفق طلبك.`,
+    `تم حذف حسابك في بَـيْنون (${args.email}) نهائيًا وفق طلبك.`,
     ``,
     `ما تم حذفه: ملفك الشخصي، قوالبك، وسجل الاستخلاص.`,
     `ما يُحتفظ به: سجلات الدفع (متطلب قانوني لمدة ٧ سنوات).`,
     ``,
     `إذا غيّرت رأيك يمكنك إنشاء حساب جديد في أي وقت.`,
     ``,
-    `— بينون`,
+    `— بَـيْنون`,
   ].join('\n')
 
   const bodyHtml = `
     <p style="margin:0 0 18px; font-size:16px; line-height:1.85; color:#CFC6B8;">
       تم حذف حسابك المرتبط بـ <strong style="color:#F4EFE6;">${args.email}</strong> نهائيًا وفق طلبك.
     </p>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;background:#221E19;border:1px solid #2E2922;border-radius:12px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px;background-color:#221E19;background-image:linear-gradient(#221E19,#221E19);border:1px solid #2E2922;border-radius:12px;">
       <tr><td style="padding:16px 18px;text-align:right;">
         <p style="margin:0 0 8px;font-size:13px;color:#A39A8D;">تم حذفه: ملفك الشخصي، قوالبك، وسجل الاستخلاص.</p>
         <p style="margin:0;font-size:13px;color:#A39A8D;">يُحتفظ به: سجلات الدفع (متطلب قانوني لمدة ٧ سنوات).</p>
@@ -900,7 +932,7 @@ export function accountDeletedEmail(args: {
     </p>`
 
   const html = emailShell({
-    title: 'تم حذف حسابك في بينون',
+    title: 'تم حذف حسابك في بَـيْنون',
     eyebrow: 'طلب الحذف',
     heading: 'تم حذف حسابك',
     bodyHtml,
@@ -914,7 +946,7 @@ export function accountDeletedEmail(args: {
 
 const P = 'margin:0 0 18px;font-size:16px;line-height:1.85;color:#CFC6B8;'
 const NOTE = 'margin:0;font-size:13px;line-height:1.8;color:#A39A8D;'
-const BOX = 'margin:0 0 26px;background:#221E19;border:1px solid #2E2922;border-radius:12px;'
+const BOX = 'margin:0 0 26px;background-color:#221E19;background-image:linear-gradient(#221E19,#221E19);border:1px solid #2E2922;border-radius:12px;'
 const hello = (firstName?: string | null) => (firstName ? `أهلًا ${firstName}،` : 'أهلًا بك،')
 
 function arDate(iso?: string | null): string {
@@ -943,7 +975,7 @@ export function paymentFailedEmail(args: {
   const manageUrl = args.manageUrl || 'https://beynoun.com/dashboard/billing'
   const amount = fmtMoney(args.amountCents, args.currency)
   const next = arDate(args.nextAttemptIso)
-  const subject = 'لم نتمكن من تجديد اشتراكك في بينون'
+  const subject = 'لم نتمكن من تجديد اشتراكك في بَـيْنون'
 
   const text = [
     hello(args.firstName),
@@ -954,7 +986,7 @@ export function paymentFailedEmail(args: {
     '',
     `حدّث بطاقتك من: ${manageUrl}`,
     '',
-    '— بينون',
+    '— بَـيْنون',
   ].join('\n')
 
   const bodyHtml = `
@@ -992,7 +1024,7 @@ export function subscriptionEndedEmail(args: {
   manageUrl?: string
 }): { subject: string; text: string; html: string } {
   const manageUrl = args.manageUrl || 'https://beynoun.com/pricing'
-  const subject = 'انتهى اشتراكك في بينون'
+  const subject = 'انتهى اشتراكك في بَـيْنون'
 
   const text = [
     hello(args.firstName),
@@ -1002,7 +1034,7 @@ export function subscriptionEndedEmail(args: {
     '',
     `ترجع متى شئت من: ${manageUrl}`,
     '',
-    '— بينون',
+    '— بَـيْنون',
   ].join('\n')
 
   const bodyHtml = `
@@ -1054,7 +1086,7 @@ export function sitePublishedEmail(args: {
     '',
     `عدّل موقعك في أي وقت من: ${manageUrl}`,
     '',
-    '— بينون',
+    '— بَـيْنون',
   ].join('\n')
 
   const bodyHtml = `
@@ -1101,7 +1133,7 @@ export function domainLiveEmail(args: {
     '',
     'حدّث الرابط في واتساب وإنستغرام وخرائط Google إلى العنوان الجديد.',
     '',
-    '— بينون',
+    '— بَـيْنون',
   ].join('\n')
 
   const bodyHtml = `
