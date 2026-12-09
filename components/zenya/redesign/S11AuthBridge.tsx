@@ -58,6 +58,7 @@ function remember(addr: string, name?: string) {
 declare global {
   interface Window {
     __beynounAuth?: (mode: Mode, f: Fields) => Promise<Result>
+    __beynounGoogle?: () => Promise<Result>
   }
 }
 
@@ -131,7 +132,19 @@ export default function S11AuthBridge({ next = "/dashboard", portal = false }: {
         return { error: authErrorMessage(err, mode, { knownAccount }) }
       }
     }
-    return () => { delete window.__beynounAuth }
+    /* Google: one tap, then Google's own page, then back through
+       /auth/callback, which already trades the ?code= for a session. The
+       portal hands on to the dashboard host, as its sign-up link does. */
+    window.__beynounGoogle = async () => {
+      const after = portal ? dashboardUrl() : next
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(after)}` },
+      })
+      if (error) return { error: "تعذّر الدخول عبر Google. حاول مرة أخرى، أو ادخل بالبريد الإلكتروني." }
+      return { left: true }
+    }
+    return () => { delete window.__beynounAuth; delete window.__beynounGoogle }
   }, [router, next, portal])
 
   return null

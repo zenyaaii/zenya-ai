@@ -529,6 +529,17 @@ textarea.s11-in{min-height:150px;resize:vertical;line-height:1.7}
 .rd .s11-dgo{width:100%;justify-content:center;height:52px}
 .rd .s11-send:disabled,.rd [aria-busy="true"] .s11-send{opacity:.6;cursor:progress}
 .s11-dalt{display:grid;gap:6px;justify-items:center;font-size:15.5px;color:var(--mut);text-align:center}
+.s11-sso{display:grid;gap:14px}
+.rd .s11-google{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:52px;border-radius:999px;background:#fff;color:#1f1f1f;border:1px solid #747775;font-weight:600;font-size:16.5px;cursor:pointer;transition:box-shadow .3s,transform .2s}
+.rd .s11-google:hover,.rd .s11-google:focus-visible{box-shadow:0 0 0 4px var(--acc-soft);outline:none}
+.rd .s11-google:active{transform:scale(.98)}
+.rd .s11-google:disabled{opacity:.6;cursor:progress}
+.s11-google svg{width:20px;height:20px;flex:none}
+.s11-ssonote{margin:0;font-size:14px;color:var(--mut);line-height:1.7;text-align:center}
+.s11-ssonote a{color:var(--acc-ink);border-bottom:1px solid currentColor}
+.s11-or{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:14.5px}
+.s11-or::before,.s11-or::after{content:"";flex:1;height:1px;background:var(--line2)}
+.s11-door.sent .s11-sso{display:none!important}
 .rd .s11-quiet{color:var(--mut);font-size:15.5px}
 .s11-dsent{display:none;gap:12px;justify-items:center;text-align:center;padding-block:6px}
 .s11-door.sent .s11-dsent{display:grid}
@@ -589,6 +600,7 @@ hd.classList.remove('swap');void hd.offsetWidth;hd.classList.add('swap')}
 d.addEventListener('click',function(e){var b=e.target.closest('[data-go]');if(b&&d.contains(b)){e.preventDefault();d.classList.remove('sent');set(b.getAttribute('data-go'))}});
 var eye=d.querySelector('.s11-eye');eye.addEventListener('click',function(){var on=pw.type==='password';pw.type=on?'text':'password';eye.setAttribute('aria-pressed',on?'true':'false');eye.setAttribute('aria-label',on?'إخفاء كلمة المرور':'إظهار كلمة المرور')});
 pw.addEventListener('input',function(){var n=pw.value.length,ok=n>=6;fi.style.transform='scaleX('+Math.min(n/6,1)+')';if(ok){mt.setAttribute('data-met','')}else{mt.removeAttribute('data-met')}ml.textContent=ok?'الحد الأدنى مستوفى':'الحد الأدنى 6 أحرف'});
+var sso=d.querySelector('[data-sso]');if(sso)sso.addEventListener('click',function(){var run=window.__beynounGoogle;if(!run){err.textContent='لحظة، الصفحة ما زالت تُحمَّل. حاول مرة أخرى.';return}err.textContent='';sso.disabled=true;run().then(function(r){if(r&&r.error){err.textContent=r.error;sso.disabled=false}})});
 var re=/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/;
 d.querySelector('form').addEventListener('submit',function(e){e.preventDefault();var m=d.getAttribute('data-am'),a=em.value.trim(),p=pw.value,n=nm.value.trim(),x='';
 if(m==='forgot'){if(!re.test(a))x='يرجى إدخال بريد إلكتروني صالح.'}
@@ -1120,6 +1132,18 @@ const DOOR_SITE = { ...DOOR_COMMON, subs: { signin: 'سجّل الدخول لل�
 const DOOR_PORTAL = { ...DOOR_COMMON, subs: { signin: 'سجّل الدخول للوصول إلى مواقعك في بينون.', signup: 'ابدأ ببناء موقعك الاحترافي اليوم.', forgot: 'أدخل بريدك الإلكتروني لتصلك رابط إعادة التعيين.' },
   consent: 'وأوافق على الوصول الفوري للخدمة.' }
 
+/** Google's own four-colour G. Its brand rules ask for the mark as drawn, on white. */
+function GoogleG() {
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden>
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  )
+}
+
 function Door({ variant, mode, mark }: { variant: 'site' | 'portal'; mode: AccessMode; mark?: boolean }) {
   const T = variant === 'site' ? DOOR_SITE : DOOR_PORTAL
   return (
@@ -1133,6 +1157,11 @@ function Door({ variant, mode, mark }: { variant: 'site' | 'portal'; mode: Acces
       <div className="s11-dhd">
         <h1 className="s11-dh" id={'s11-dh-' + variant} data-h>{T.heads[mode]}</h1>
         <p className="s11-ds" data-s>{T.subs[mode]}</p>
+      </div>
+      <div className="s11-sso" data-only="signin signup">
+        <button type="button" className="s11-google" data-sso="google"><GoogleG />المتابعة باستخدام Google</button>
+        <p className="s11-ssonote" data-only="signup">بالمتابعة مع Google فأنت توافق على <a href="/terms" target="_blank">شروط الخدمة</a> و<a href="/privacy" target="_blank">سياسة الخصوصية</a>.</p>
+        <div className="s11-or">أو بالبريد الإلكتروني</div>
       </div>
       <form className="s11-dform" method="post" noValidate>
         <div className="s11-f" data-only="signup">

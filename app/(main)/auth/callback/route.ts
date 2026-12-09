@@ -26,6 +26,24 @@ async function welcome(supabase: ReturnType<typeof createClient>, type: EmailOtp
   }
 }
 
+/**
+ * A Google sign-up skips the form's terms box; the button sits over the line
+ * «بالمتابعة مع Google فأنت توافق على شروط الخدمة وسياسة الخصوصية». Record
+ * that agreement the way the form does, once, in the user's metadata.
+ */
+async function stampGoogleConsent(supabase: ReturnType<typeof createClient>) {
+  try {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user || user.app_metadata?.provider !== 'google') return
+    if ((user.user_metadata as any)?.consent_terms_v) return
+    await supabase.auth.updateUser({
+      data: { consent_terms_v: '1', consent_terms_at: new Date().toISOString() },
+    })
+  } catch (e) {
+    console.error('[auth/callback] consent stamp failed:', e)
+  }
+}
+
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
@@ -48,6 +66,7 @@ export async function GET(request: Request) {
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error) {
+      await stampGoogleConsent(supabase)
       await welcome(supabase, type)
       return redirect(request, origin, next)
     }
