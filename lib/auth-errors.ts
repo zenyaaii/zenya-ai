@@ -100,9 +100,15 @@ export function authErrorMessage(
   /* THE COMMON ONE. */
   if (has('invalid_credentials', 'invalid login credentials', 'invalid_grant')) {
     if (context === 'reset') return 'كلمة المرور الحالية غير صحيحة.'
-    return hints.knownAccount
+    /* A Google account has no password until its owner sets one, and the
+       server cannot be asked which kind this is without enumerating. So the
+       sign-in message always names that way out too. */
+    const viaGoogle = context === 'signin'
+      ? ' إذا سجّلت بـ Google، اضغط زر Google، أو أنشئ كلمة مرور من «نسيت كلمة المرور؟».'
+      : ''
+    return (hints.knownAccount
       ? 'كلمة المرور غير صحيحة. تحقّق منها، أو اطلب رابط إعادة تعيين.'
-      : 'البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقّق منهما، أو أنشئ حسابًا جديدًا إن لم يكن لديك واحد.'
+      : 'البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقّق منهما، أو أنشئ حسابًا جديدًا إن لم يكن لديك واحد.') + viaGoogle
   }
 
   if (has('email_not_confirmed', 'email not confirmed')) {
