@@ -155,5 +155,10 @@ html.dash-dk .v6 .side {
 .v6 .toast .ok-i.news svg.i { animation: v6ring .9s var(--spring) 1; transform-origin: 50% 20%; }
 @keyframes v6ring { 0% { transform: rotate(0) } 25% { transform: rotate(-14deg) } 55% { transform: rotate(10deg) } 80% { transform: rotate(-4deg) } 100% { transform: none } }
 @media (prefers-reduced-motion: reduce) { .v6 .toast .ok-i.news svg.i { animation: none; } }
-/* The news toast says who on one line and which site under it. */
-.v6 .toast .ok-i.news ~ .msg { white-space: pre; line-height: 1.45; padding-block: 2px; flex: none; max-width: calc(100vw - 170px); }
+/* The news toast says who on one line and which site under it, with room
+   to breathe: even padding round the icon, the two lines and the button. */
+.v6 .toast:has(.ok-i.news) { gap: 12px; padding: 10px; padding-inline: 10px 10px; min-height: 60px; border-radius: 30px; width: min(340px, calc(100vw - 32px)); }
+.v6 .toast .ok-i.news { width: 36px; height: 36px; }
+.v6 .toast .ok-i.news svg.i { width: 18px; height: 18px; }
+.v6 .toast .ok-i.news ~ .msg { white-space: pre; line-height: 1.5; padding-block: 2px; padding-inline-end: 6px; flex: 1 1 auto; max-width: none; }
+.v6 .toast:has(.ok-i.news) button { height: 40px; padding: 0 18px; }
