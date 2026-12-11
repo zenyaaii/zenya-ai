@@ -39,12 +39,19 @@ export default function ReviewsPage() {
     const res = await fetch('/api/themes', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { themes: [] })).catch(() => ({ themes: [] }))
     const list: ThemeRow[] = (res?.themes || []).filter((t: ThemeRow) => hasReviews(businessTypeOf(t)))
     setThemes(list)
-    // A link that names a site (the home card, an email) switches to it.
-    const wanted = new URLSearchParams(window.location.search).get('site')
-    if (wanted && wanted !== ctx?.siteId && ctx?.themes?.some((t) => t.id === wanted)) ctx.setSiteId(wanted)
   }, [router]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load() }, [load])
+
+  // A link that names a site (the home card, the bell) switches to it, once
+  // the account's sites have loaded.
+  const asked = useRef(false)
+  useEffect(() => {
+    if (asked.current || !ctx?.themes) return
+    asked.current = true
+    const wanted = new URLSearchParams(window.location.search).get('site')
+    if (wanted && wanted !== ctx.siteId && ctx.themes.some((t) => t.id === wanted)) ctx.setSiteId(wanted)
+  }, [ctx?.themes]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const theme = themes?.find((t) => t.id === siteId) || null
   const bt = theme ? businessTypeOf(theme) : ''

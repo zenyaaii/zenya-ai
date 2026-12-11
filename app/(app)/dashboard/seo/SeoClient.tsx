@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { SEO_DESC_MAX, SEO_TITLE_MAX, type SeoOverrides } from '@/lib/seo'
 import V6Seo, { type GscCard } from '@/components/app/v6/pages/Seo'
@@ -36,11 +36,17 @@ export default function SeoClient({ sites: initial }: { sites: SeoSite[] }) {
   // The page works on the site chosen in the switcher, and on no other.
   // Back from Google with ?site=…, it switches to the site connected from.
   const [selectedId, setSelectedId] = useState(() => params.get('site') || ctx?.siteId || '')
+  // Once the account's sites have loaded, the switcher follows the link's
+  // site; from then on the page follows the switcher.
+  const asked = useRef(false)
   useEffect(() => {
+    if (asked.current || !ctx?.themes) return
+    asked.current = true
     const want = params.get('site')
-    if (want && want !== ctx?.siteId && ctx?.themes?.some((t) => t.id === want)) ctx.setSiteId(want)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ctx?.siteId) setSelectedId(ctx.siteId) }, [ctx?.siteId])
+    if (want && want !== ctx.siteId && ctx.themes.some((t) => t.id === want)) { ctx.setSiteId(want); return }
+    if (ctx.siteId) setSelectedId(ctx.siteId)
+  }, [ctx?.themes]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (asked.current && ctx?.siteId) setSelectedId(ctx.siteId) }, [ctx?.siteId])
   const site = useMemo(() => sites.find((s) => s.id === selectedId) ?? null, [sites, selectedId])
   const [gsc, setGsc] = useState<GscStatus | null>(null)
   const [siteState, setSiteState] = useState<SiteState>('checking')

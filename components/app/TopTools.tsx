@@ -84,7 +84,8 @@ export default function TopTools({
     const before = seen.current
     seen.current = new Set(list.map((b) => b.id))
     if (!before) return
-    const fresh = list.filter((b) => !before.has(b.id))
+    const mineIds = new Set((site?.themes || []).map((t) => t.id))
+    const fresh = list.filter((b) => !before.has(b.id) && mineIds.has(b.theme_id))
     if (!fresh.length) return
     const b = fresh[0]
     toast(fresh.length === 1 ? `حجز جديد من ${b.name.trim().split(/\s+/)[0]}\n${nameOf(b.theme_id)}` : `${bookingsWord(fresh.length)} وصلت الآن`, { icon: 'cal', go: { label: 'افتح', run: () => openBooking(b.theme_id) } })
@@ -94,20 +95,25 @@ export default function TopTools({
       document.title = `(${away.current}) ${baseTitle.current}`
     }
   }, [toast, openBooking]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The timer below outlives renders; it always calls the latest take, which
+  // knows the owner's sites as they are now.
+  const takeRef = useRef(take)
+  takeRef.current = take
   useEffect(() => {
     if (!user || demo) return
     let dead = false
     const load = () => {
       supabase.from('site_bookings').select('id, theme_id, name, created_at')
         .eq('is_bot', false).eq('status', 'new').order('created_at', { ascending: false }).limit(200)
-        .then(({ data }) => { if (!dead && data) take((data as any[]).map((r) => ({ ...r, id: String(r.id) }))) }, () => {})
+        .then(({ data }) => { if (!dead && data) takeRef.current((data as any[]).map((r) => ({ ...r, id: String(r.id) }))) }, () => {})
     }
     load()
-    const t = setInterval(() => { if (!document.hidden) load() }, POLL_MS)
+    // It keeps asking while the tab is in the background too: that is when
+    // the title's count tells the owner a booking came.
+    const t = setInterval(load, POLL_MS)
     const vis = () => {
       if (document.hidden) return
       if (baseTitle.current) { document.title = baseTitle.current; baseTitle.current = ''; away.current = 0 }
-      load()
     }
     document.addEventListener('visibilitychange', vis)
     return () => { dead = true; clearInterval(t); document.removeEventListener('visibilitychange', vis) }
@@ -158,8 +164,10 @@ export default function TopTools({
     },
   }))
 
+  // Only the owner's own sites: an admin account can read other bookings.
+  const own = new Set((site?.themes || []).map((t) => t.id))
   const bySite = new Map<string, NewBooking[]>()
-  for (const b of bks) bySite.set(b.theme_id, [...(bySite.get(b.theme_id) || []), b])
+  for (const b of bks) if (own.has(b.theme_id)) bySite.set(b.theme_id, [...(bySite.get(b.theme_id) || []), b])
   const bookingItems: BellItem[] = [...bySite.entries()].map(([id, list]) => ({
     id: `bk-${id}`,
     title: list.length === 1 ? `حجز جديد من ${list[0].name}` : `${bookingsWord(list.length)} تنتظر تأكيدك`,

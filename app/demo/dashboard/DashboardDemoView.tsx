@@ -225,7 +225,7 @@ function HomeView({ siteId, go }: { siteId: string; go: (to: string) => void }) 
   return <V6Home {...props} />
 }
 
-/* ---- review switches: ?site= picks the site, ?reply= / ?live= (sample) ---- */
+/* ---- ?site= opens the demo on one of its sites ---- */
 function sampleQ(k: string): string | undefined {
   if (typeof window === 'undefined') return undefined
   return new URLSearchParams(window.location.search).get(k) || undefined

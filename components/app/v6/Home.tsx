@@ -42,7 +42,6 @@ export type V6Site = {
   updated: string
   kind: string
   cover: string | null
-  /** The site itself, same origin, for the phone's live picture. */
   /** The address that draws this site's first screen for its owner (draft or live): /preview/frame/<id>. */
   peek?: string | null
   edit: Act

@@ -434,8 +434,11 @@ export async function middleware(request: NextRequest) {
       )
     }
 
-    // Refresh auth cookies so Supabase session stays alive
-    const sessionRes = await updateSession(request)
+    // Refresh auth cookies so Supabase session stays alive. The owner's
+    // picture of a site (/preview/frame, the phone on the dashboard's home)
+    // also needs x-pathname, so the root layout treats it as a customer site:
+    // no Beynoun beacon, cookie notice or analytics inside the frame.
+    const sessionRes = await updateSession(request, pathname.startsWith('/preview/frame/') ? forwardedHeaders : undefined)
 
     // If updateSession issued a redirect (e.g. unauthenticated → /login), honour it
     if (sessionRes.headers.get('location')) return sessionRes

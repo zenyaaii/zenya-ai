@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { BookingAccess } from '@/lib/booking-entitlement'
 import V6Bookings, { dayOffset, type BkStatus, type V6Booking } from '@/components/app/v6/pages/Bookings'
@@ -74,9 +74,12 @@ export default function BookingsClient({
   // Every page works on the site chosen in the switcher, and on no other.
   const current = ctx?.siteId || ''
   // A link that names a site (the bell, the new-booking email) switches to it.
+  const asked = useRef(false)
   useEffect(() => {
+    if (asked.current || !ctx?.themes) return
+    asked.current = true
     const wanted = new URLSearchParams(window.location.search).get('site')
-    if (wanted && wanted !== ctx?.siteId && ctx?.themes?.some((t) => t.id === wanted)) ctx.setSiteId(wanted)
+    if (wanted && wanted !== ctx.siteId && ctx.themes.some((t) => t.id === wanted)) ctx.setSiteId(wanted)
   }, [ctx?.themes]) // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(
     () => bookings.filter((b) => !current || b.theme_id === current).map((b) => asV6(b, sites)),

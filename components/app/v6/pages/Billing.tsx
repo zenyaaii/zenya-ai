@@ -151,7 +151,7 @@ export default function V6Billing(p: V6BillingProps) {
   )
 }
 
-/* ---- the card on file (sample faces) ------------------------------------------- */
+/* ---- the card on file ------------------------------------------------------------ */
 function Mark({ brand }: { brand: string }) {
   const b = brand.toLowerCase()
   if (b === 'mastercard') return <svg className="mk" viewBox="0 0 40 24" aria-hidden><circle cx="14" cy="12" r="10" fill="#EB001B" /><circle cx="26" cy="12" r="10" fill="#F79E1B" fillOpacity=".9" /></svg>

@@ -469,7 +469,7 @@ export default function Frame({
         <div
           ref={sheetEl} className={`sheet${sheetOn ? ' on' : ''}${sheet?.wide ? ' wide' : ''}`}
           role="dialog" aria-modal="true" aria-labelledby="shTitle"
-          {...(sheetOn ? {} : { inert: '' as unknown as boolean })}
+          {...(sheetOn ? {} : { inert: true })}
         >
           <div className="grab" {...dragProps}><i /></div>
           <div className="sh-head" {...dragProps}>
@@ -638,7 +638,7 @@ function Palette({
   }
 
   return (
-    <div className={`pal${on ? ' on' : ''}`} role="dialog" aria-modal="true" aria-label="ابحث أو اطلب" {...(on ? {} : { inert: '' as unknown as boolean })}>
+    <div className={`pal${on ? ' on' : ''}`} role="dialog" aria-modal="true" aria-label="ابحث أو اطلب" {...(on ? {} : { inert: true })}>
       <div className="in-row">
         <Ic n="search" />
         <input
