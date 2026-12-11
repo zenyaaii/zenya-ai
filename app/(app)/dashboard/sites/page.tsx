@@ -204,6 +204,12 @@ export default function SitesPage() {
           return c?.[bt] && typeof c[bt] === 'object' ? { ...c, [bt]: next } : next
         })
       }}
+      remove={async (id, photos) => {
+        const r = await fetch(`/api/themes/${id}${photos ? '?deleteImages=1' : ''}`, { method: 'DELETE' }).catch(() => null)
+        if (!r?.ok) return false
+        ctx?.reload()
+        return true
+      }}
     />
   )
 }

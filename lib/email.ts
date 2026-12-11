@@ -641,6 +641,11 @@ export function bookingReceivedEmail(args: {
   manageUrl?: string
 }): { subject: string; text: string; html: string } {
   const manageUrl = args.manageUrl || 'https://dashboard.beynoun.com/bookings'
+  // One tap from the mail to a WhatsApp chat with the visitor, the
+  // confirmation already written (the dashboard's «تأكيد» reply).
+  const waNum = args.phone ? args.phone.replace(/[^\d]/g, '') : ''
+  const waText = `مرحبًا ${args.name.trim().split(/\s+/)[0]}، نؤكد حجزك في ${args.siteName}${args.when ? ' (' + args.when + ')' : ''}. ننتظرك.`
+  const waHref = waNum.length >= 8 ? `https://wa.me/${waNum}?text=${encodeURIComponent(waText)}` : null
   const greeting = args.firstName ? `أهلًا ${args.firstName}،` : 'أهلًا بك،'
   const subject = `${args.kind} جديد من ${args.name} — ${args.siteName}`
 
@@ -671,9 +676,10 @@ export function bookingReceivedEmail(args: {
       وصلك <strong style="color:#F4EFE6;">${esc(args.kind)}</strong> جديد على موقعك «${esc(args.siteName)}».
     </p>
     <table role="presentation" style="width:100%; border-collapse:collapse; margin:0 0 18px;">
-      ${facts.map(([k, v]) => `<tr><td style="padding:6px 0; font-size:15px; color:#A39A8D; white-space:nowrap;">${k}</td><td style="padding:6px 12px 6px 0; font-size:15px; color:#F4EFE6; font-weight:700;">${esc(v)}</td></tr>`).join('')}
+      ${facts.map(([k, v]) => `<tr><td style="padding:6px 0; font-size:15px; color:#A39A8D; white-space:nowrap;">${k}</td><td style="padding:6px 12px 6px 0; font-size:15px; color:#F4EFE6; font-weight:700;">${k === 'الهاتف' || k === 'البريد' ? `<span dir="ltr" style="unicode-bidi:isolate;">${esc(v)}</span>` : esc(v)}</td></tr>`).join('')}
     </table>
-    ${args.message ? `<p style="margin:0 0 22px; padding:12px 14px; background-color:#24201A;background-image:linear-gradient(#24201A,#24201A); border-radius:10px; font-size:15px; line-height:1.8; color:#CFC6B8;">${esc(args.message)}</p>` : ''}`
+    ${args.message ? `<p style="margin:0 0 22px; padding:12px 14px; background-color:#24201A;background-image:linear-gradient(#24201A,#24201A); border-radius:10px; font-size:15px; line-height:1.8; color:#CFC6B8;">${esc(args.message)}</p>` : ''}
+    ${waHref ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;"><tr><td style="border-radius:999px;border:1px solid #3A332B;"><a href="${waHref}" style="display:inline-block;padding:12px 26px;font-size:15px;font-weight:700;color:#F4EFE6;text-decoration:none;border-radius:999px;">أكّد له بواتساب &#8592;</a></td></tr></table><p style="margin:0 0 18px;font-size:13px;line-height:1.7;color:#A39A8D;">يفتح واتساب ورسالة التأكيد مكتوبة باسمه. ثم علّم الحجز «مؤكَّدًا» من لوحة التحكم.</p>` : ''}`
 
   const html = emailShell({
     title: subject,
@@ -685,6 +691,59 @@ export function bookingReceivedEmail(args: {
     footnoteHtml: `<p style="margin:0;font-size:13px;line-height:1.8;color:#A39A8D;">تصلك هذه الرسالة لأن إشعار «حجز جديد» مفعّل في إعدادات لوحة التحكم. يمكنك إيقافه من هناك.</p>`,
   })
 
+  return { subject, text, html }
+}
+
+/**
+ * Sent to the VISITOR right after they book on a Beynoun site, when they left
+ * an email: «وصل طلبك», in the site's name, with what they asked for. It
+ * promises nothing the owner has not done: the booking is a request until
+ * the owner confirms it. Reply-To is the owner, so a reply reaches the place.
+ * Light paper look on purpose: it is the business's mail, not Beynoun's.
+ */
+export function bookingRequestEmail(args: {
+  siteName: string
+  siteUrl?: string | null
+  kind: string
+  name: string
+  when?: string | null
+  party?: number | null
+  phone?: string | null
+}): { subject: string; text: string; html: string } {
+  const first = args.name.trim().split(/\s+/)[0]
+  const subject = `وصل طلبك — ${args.siteName}`
+  const facts: Array<[string, string]> = [
+    ['الطلب', args.kind],
+    ...(args.when ? [['الموعد', args.when] as [string, string]] : []),
+    ...(args.party ? [['عدد الأشخاص', String(args.party)] as [string, string]] : []),
+  ]
+  const text = [
+    `مرحبًا ${first}،`,
+    '',
+    `وصل طلبك إلى ${args.siteName}، وسيؤكده لك المكان قريبًا.`,
+    '',
+    ...facts.map(([k, v]) => `${k}: ${v}`),
+    '',
+    'إن أردت تغيير شيء فردّ على هذه الرسالة.',
+    '',
+    `— ${args.siteName}`,
+  ].join('\n')
+  const P = "font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;"
+  const html = `<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="color-scheme" content="light"/><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&amp;display=swap" rel="stylesheet"/><title>${esc(subject)}</title></head>
+<body style="margin:0;padding:0;background-color:#F4EFE6;${P}color:#16120D;direction:rtl;"><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#F4EFE6" style="background-color:#F4EFE6;padding:32px 12px;"><tr><td align="center">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="520" bgcolor="#FFFDF8" style="max-width:520px;width:100%;background-color:#FFFDF8;border:1px solid #E3DACB;border-radius:20px;">
+<tr><td style="padding:30px 34px 6px;text-align:right;${P}">
+<p style="margin:0 0 4px;font-size:14px;font-weight:700;color:#6E655A;">${esc(args.siteName)}</p>
+<h1 style="margin:0 0 14px;font-size:26px;line-height:1.4;font-weight:700;color:#16120D;">وصل طلبك يا ${esc(first)}</h1>
+<p style="margin:0 0 18px;font-size:16px;line-height:1.85;color:#3B342C;">استلمنا طلبك، وسنؤكده لك قريبًا.</p>
+<table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 20px;background-color:#F4EFE6;border-radius:14px;">
+${facts.map(([k, v]) => `<tr><td style="padding:10px 16px;font-size:15px;color:#6E655A;white-space:nowrap;">${k}</td><td style="padding:10px 16px;font-size:15px;color:#16120D;font-weight:700;">${esc(v)}</td></tr>`).join('')}
+</table>
+<p style="margin:0 0 26px;font-size:14.5px;line-height:1.8;color:#6E655A;">إن أردت تغيير شيء فردّ على هذه الرسالة${args.phone ? `، أو اتصل على <span dir="ltr">${esc(args.phone)}</span>` : ''}.</p>
+</td></tr>
+<tr><td style="padding:14px 34px 22px;border-top:1px solid #E3DACB;text-align:right;${P}"><p style="margin:0;font-size:12px;color:#8A8175;">${args.siteUrl ? `<a href="${args.siteUrl}" style="color:#8A8175;">${esc(args.siteUrl.replace(/^https?:\/\//, ''))}</a> · ` : ''}موقع مبني على بَـيْنون</p></td></tr>
+</table></td></tr></table></body></html>`
   return { subject, text, html }
 }
 

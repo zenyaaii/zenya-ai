@@ -3,6 +3,10 @@ import type { Config } from 'tailwindcss'
 const config: Config = {
   darkMode: ['class'],
   content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}'],
+  // `ring` is a class of the dashboard's progress circle and the editor's
+  // selection box; Tailwind's own `ring` utility would draw a blue 3px
+  // outline around both. Variants (focus:ring, ring-2 …) are unaffected.
+  blocklist: ['ring'],
   theme: {
     extend: {
       colors: {

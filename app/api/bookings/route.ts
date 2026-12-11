@@ -158,6 +158,7 @@ export async function POST(req: NextRequest) {
             when: [preferredDate, preferredTime].filter(Boolean).join(' · ') || null,
             party: partySize,
             message,
+            manageUrl: `https://dashboard.beynoun.com/bookings?site=${theme.id}`,
           })
           await sendEmail({
             to: u.email,

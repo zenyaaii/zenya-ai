@@ -61,10 +61,13 @@ export default function DomainsPage() {
   const plan = profile.plan || 'free'
   const isPro = plan === 'pro' || plan === 'admin' || !!profile.is_pro
   const names = Object.fromEntries(themes.map((t) => [t.id, t.product_name || 'موقع']))
-  const live = themes.filter((t) => t.is_published && t.slug && HOSTED.has(t.template_type || ''))
+  // The page works on the site chosen in the switcher, and on no other.
+  const current = ctx?.siteId || ''
+  const mine = (id: string | null | undefined) => !current || id === current
+  const live = themes.filter((t) => mine(t.id) && t.is_published && t.slug && HOSTED.has(t.template_type || ''))
 
   const rows: V6Domain[] = [
-    ...domains.filter((d) => d.status !== 'removed').map((d) => ({
+    ...domains.filter((d) => d.status !== 'removed' && mine(d.theme_id)).map((d) => ({
       id: d.id,
       domain: d.domain,
       site: names[d.theme_id] || 'موقع',
@@ -79,7 +82,9 @@ export default function DomainsPage() {
     <V6Domains
       domains={rows}
       sites={live.map((t) => ({ id: t.id, name: t.product_name || 'موقع' }))}
-      current={ctx?.siteId || ''}
+      current={current}
+      siteName={names[current]}
+      draft={!!current && !live.length && !rows.length}
       canConnect={canConnectCustomDomain(profile) ? true : { href: '/pricing?upgrade=starter' }}
       isPro={isPro}
       connect={async (siteId, domain) => {

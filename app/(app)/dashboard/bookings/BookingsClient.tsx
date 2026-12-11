@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { BookingAccess } from '@/lib/booking-entitlement'
 import V6Bookings, { dayOffset, type BkStatus, type V6Booking } from '@/components/app/v6/pages/Bookings'
@@ -71,13 +71,24 @@ export default function BookingsClient({
   const { toast } = useV6()
   const ctx = useSite()
   const { linkTo } = useDashboardPath()
-  const list = useMemo(() => bookings.map((b) => asV6(b, sites)), [bookings, sites])
-
-  // New bookings are filed under the current site when it takes bookings,
-  // else under the first site that does.
-  const ids = Object.keys(sites)
-  const target = (ctx?.siteId && sites[ctx.siteId]?.bookable ? ctx.siteId : null)
-    || ids.find((id) => sites[id].bookable && sites[id].live) || ids.find((id) => sites[id].bookable) || null
+  // Every page works on the site chosen in the switcher, and on no other.
+  const current = ctx?.siteId || ''
+  // A link that names a site (the bell, the new-booking email) switches to it.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('site')
+    if (wanted && wanted !== ctx?.siteId && ctx?.themes?.some((t) => t.id === wanted)) ctx.setSiteId(wanted)
+  }, [ctx?.themes]) // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo(
+    () => bookings.filter((b) => !current || b.theme_id === current).map((b) => asV6(b, sites)),
+    [bookings, sites, current],
+  )
+  const target = current && sites[current]?.bookable ? current : null
+  // The owner's other sites with bookings still waiting, to go to from here.
+  const others = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const b of bookings) if (b.theme_id !== current && b.status === 'new') m.set(b.theme_id, (m.get(b.theme_id) || 0) + 1)
+    return [...m].filter(([id]) => sites[id]).map(([id, fresh]) => ({ id, name: sites[id].name, fresh }))
+  }, [bookings, sites, current])
 
   const t = target ? ctx?.themes?.find((x) => x.id === target) : null
   const [paused, setPaused] = useState<boolean | null>(null)
@@ -104,7 +115,10 @@ export default function BookingsClient({
       bookings={list}
       receiving={receiving}
       setReceiving={target ? setReceiving : null}
-      siteName={target ? sites[target].name : null}
+      siteName={current && sites[current] ? sites[current].name : null}
+      takesBookings={!!target}
+      others={others}
+      onSite={(id) => ctx?.setSiteId(id)}
       setStatus={async (id, st) => {
         const r = await fetch(`/api/bookings/${id}`, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: FROM_V6[st] }),

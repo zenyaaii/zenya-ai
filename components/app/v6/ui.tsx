@@ -68,7 +68,8 @@ export function Ic({ n, className = '', style }: { n: IconName; className?: stri
 
 /* ---- the frame's services: sheet, popover, toast, search ---------------- */
 export type SheetSpec = { title: string; body: ReactNode; foot?: ReactNode; wide?: boolean; onClose?: () => void }
-export type ToastOpts = { ok?: boolean; undo?: () => void }
+/** go: a button that takes the owner somewhere («افتح»), for news rather than a result. */
+export type ToastOpts = { ok?: boolean; undo?: () => void; go?: { label: string; run: () => void }; icon?: 'check' | 'cal' | 'bell' }
 export type V6Api = {
   openSheet: (s: SheetSpec) => void
   closeSheet: () => void

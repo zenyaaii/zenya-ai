@@ -41,6 +41,8 @@ export type V6SeoProps = {
   sites: V6SeoSite[]
   siteId: string
   onSite: (id: string) => void
+  /** The chosen site, when it has no address to show in Google. */
+  noneFor?: string
   gsc: GscCard
   titleMax: number
   descMax: number
@@ -57,7 +59,9 @@ export default function V6Seo(p: V6SeoProps) {
     return (
       <>
         <PageHead title="السيو" sub="تحكّم في شكل موقعك داخل جوجل: العنوان، والوصف، والشعار." />
-        <div className="card rv" style={at(3)}><div className="empty"><Ic n="g" /><b>لا مواقع بعد</b><span>أنشئ موقعًا، ثم تحكّم هنا في شكله داخل جوجل.</span></div></div>
+        <div className="card rv" style={at(3)}><div className="empty"><Ic n="g" />{p.noneFor
+          ? <><b>موقع «{p.noneFor}» لا يُدار من هنا</b><span>هذا الموقع على متجرك في شوبيفاي، وظهوره في جوجل يُضبط من هناك.</span></>
+          : <><b>لا مواقع بعد</b><span>أنشئ موقعًا، ثم تحكّم هنا في شكله داخل جوجل.</span></>}</div></div>
       </>
     )
   }
@@ -146,14 +150,14 @@ function SeoBody({ p, s }: { p: V6SeoProps; s: V6SeoSite }) {
 
   return (
     <>
-      <PageHead title="السيو" sub="تحكّم في شكل موقعك داخل جوجل: العنوان، والوصف، والشعار." />
-      <div className="site-pills rv" style={at(2)} role="group" aria-label="اختر الموقع">
+      <PageHead title="السيو" sub={`تحكّم في شكل «${s.name}» داخل جوجل: العنوان، والوصف، والشعار.`} />
+      {p.sites.length > 1 && <div className="site-pills rv" style={at(2)} role="group" aria-label="اختر الموقع">
         {p.sites.map((x) => (
           <button key={x.id} type="button" className="press" aria-pressed={x.id === s.id} onClick={() => { if (x.id !== s.id) p.onSite(x.id) }}>
             <span className={`dot ${x.live ? 'ok' : 'warn'}`} />{x.name}
           </button>
         ))}
-      </div>
+      </div>}
       <Gsc g={p.gsc} name={s.name} />
       <div className="seo-layout">
         <section className="seo-prev stack rv" style={at(4)}>

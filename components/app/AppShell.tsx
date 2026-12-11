@@ -79,6 +79,22 @@ export default function AppShell({ children }: { children: ReactNode }) {
     return () => { cancelled = true }
   }, [authChecked, siteId, pathname, supabase])
 
+  // New bookings on every site, so the switcher can point at the other sites
+  // that have some waiting (each page shows the current site only).
+  const [fresh, setFresh] = useState<Record<string, number>>({})
+  useEffect(() => {
+    if (!authChecked) return
+    let cancelled = false
+    supabase.from('site_bookings').select('theme_id').eq('is_bot', false).eq('status', 'new').limit(1000)
+      .then(({ data }) => {
+        if (cancelled) return
+        const m: Record<string, number> = {}
+        for (const r of (data || []) as { theme_id: string }[]) m[r.theme_id] = (m[r.theme_id] || 0) + 1
+        setFresh(m)
+      }, () => {})
+    return () => { cancelled = true }
+  }, [authChecked, pathname, supabase])
+
   // A page change closes the More sheet.
   useEffect(() => { setMoreOpen(false) }, [pathname])
 
@@ -126,7 +142,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           title={title}
           home={{ href: linkTo('/dashboard') }}
           newSite={{ href: '/theme/new' }}
-          sites={frameSites(sites.themes, sites.domains)}
+          sites={frameSites(sites.themes, sites.domains).map((s) => ({ ...s, fresh: fresh[s.id] || 0 }))}
           siteId={siteId}
           onSite={sites.setSiteId}
           go={go}

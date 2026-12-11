@@ -30,8 +30,8 @@ export type BellItem = {
   href?: string
   /** Open href in a new tab (a notice's link usually leaves the dashboard). */
   external?: boolean
-  /** 'notice' is a message from Beynoun; anything else is a review. */
-  kind?: 'notice'
+  /** 'notice' is a message from Beynoun, 'booking' new bookings on a site; anything else is a review. */
+  kind?: 'notice' | 'booking'
   onOpen?: () => void
   /** A handover: the question and its two answers, shown in the item itself. */
   handover?: {
@@ -108,6 +108,8 @@ function BellList({ items, label, onRead }: { items: BellItem[]; label: string; 
         >
           {it.kind === 'notice'
             ? <span className="tile acc"><Ic n="sparkle" /></span>
+            : it.kind === 'booking'
+            ? <span className="tile ok"><Ic n="cal" /></span>
             : <span className="tile warn"><Ic n={'reviews' as IconName} /></span>}
           <span className="tx"><b>{it.title}</b><span>{it.site} · {it.when}</span></span>
         </a>

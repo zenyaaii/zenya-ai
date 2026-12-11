@@ -66,6 +66,8 @@ export type V6SitesProps = {
   /** Resolves with what went wrong in plain words, or null when it took. */
   setSwitch: (id: string, key: SwitchKey, on: boolean) => Promise<string | null>
   saveHours: (id: string, hours: V6Hours[]) => Promise<boolean>
+  /** Deletes the site; photos: its pictures go with it (not those another site uses). */
+  remove?: (id: string, photos: boolean) => Promise<boolean>
 }
 
 type Filter = 'all' | 'live' | 'draft'
@@ -85,6 +87,22 @@ export default function V6Sites(p: V6SitesProps) {
     if (id === p.current) return
     p.onPick(id)
     requestAnimationFrame(() => detail.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+  }
+
+  function delSheet(s: V6SiteRow) {
+    const st = store<DelState>({ photos: true, ok: false, busy: false })
+    openSheet({
+      title: `احذف «${s.name}» نهائيًا؟`,
+      body: <DelBody st={st} s={s} />,
+      foot: <DelFoot st={st} go={async () => {
+        const v = st.get()
+        st.set({ busy: true })
+        const done = await p.remove!(s.id, v.photos)
+        if (!done) { st.set({ busy: false }); toast('تعذّر حذف الموقع. حاول مرة أخرى.', { ok: false }); return }
+        closeSheet()
+        toast(v.photos ? `حُذف «${s.name}» مع صوره` : `حُذف «${s.name}». صوره في المعرض 15 يومًا`)
+      }} />,
+    })
   }
 
   const share = (s: V6SiteRow) => {
@@ -278,6 +296,11 @@ export default function V6Sites(p: V6SitesProps) {
                   {publishBtn(cur, 'btn acc press', 'انشر الموقع', { marginTop: 14 })}
                 </div>
               )}
+              {p.remove && (
+                <div className="card"><div className="rows">
+                  <button className="r del-row" onClick={() => delSheet(cur)}><span className="tile bad"><Ic n="trash" /></span><span className="tx"><b>احذف هذا الموقع</b><span>{cur.live ? 'يتوقف الموقع المنشور فورًا' : 'تُحذف المسودة وكل ما فيها'}</span></span><Ic n="chev" className="chev" /></button>
+                </div></div>
+              )}
             </div>
           </section>
         </div>
@@ -388,6 +411,44 @@ function PublishFoot({ st, go }: { st: Store<PubState>; go: () => void }) {
       <button className="btn acc press" disabled={!ok || s.busy} onClick={go}>
         {s.busy ? <><Ic n="refresh" className="spin" />جارٍ النشر…</> : <><Ic n="globe" />انشر الآن</>}
       </button>
+    </>
+  )
+}
+
+/* ---- delete a site ---------------------------------------------------------------- */
+type DelState = { photos: boolean; ok: boolean; busy: boolean }
+
+function DelBody({ st, s }: { st: Store<DelState>; s: V6SiteRow }) {
+  const v = useStore(st)
+  return (
+    <>
+      <p className="t-body">{s.live
+        ? <>يتوقف «{s.name}» فورًا ولن يفتحه أحد، ويُفصل عنه أي نطاق مربوط. الحجوزات والتقييمات التي فيه تُحذف معه. لا يمكن التراجع عن هذا.</>
+        : <>تُحذف المسودة وكل ما كتبته فيها. لا يمكن التراجع عن هذا.</>}</p>
+      <button type="button" role="checkbox" aria-checked={v.photos} className={`delpick press${v.photos ? ' on' : ''}`} onClick={() => st.set({ photos: !v.photos })}>
+        <span className="box" aria-hidden><Ic n="check" /></span>
+        <span className="tx">
+          <b>احذف صوره معه{s.photos ? <> (<span className="num">{s.photos}</span> {s.photos === 1 ? 'صورة' : s.photos === 2 ? 'صورتان' : 'صور'})</> : null}</b>
+          <span>{v.photos
+            ? 'نوفّر المساحة. الصورة التي يستخدمها موقع آخر لك تبقى.'
+            : 'تبقى صوره في معرضك 15 يومًا. إن لم تستخدمها في موقع آخر خلالها، نحذفها.'}</span>
+        </span>
+      </button>
+      <div className="field" style={{ marginTop: 16 }}>
+        <label htmlFor="delSite">اكتب كلمة «احذف» للتأكيد</label>
+        <input className="inp" id="delSite" autoComplete="off" onChange={(e) => st.set({ ok: e.target.value.trim() === 'احذف' })} />
+      </div>
+    </>
+  )
+}
+
+function DelFoot({ st, go }: { st: Store<DelState>; go: () => void }) {
+  const s = useStore(st)
+  const { closeSheet } = useV6()
+  return (
+    <>
+      <button className="btn press" data-close onClick={closeSheet}>إلغاء</button>
+      <button className="btn danger solid press" disabled={!s.ok || s.busy} onClick={go}>{s.busy ? 'نحذف…' : 'احذف الموقع'}</button>
     </>
   )
 }

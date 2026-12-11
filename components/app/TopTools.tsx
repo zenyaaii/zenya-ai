@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
@@ -11,6 +11,7 @@ import { whenLabel } from '@/components/dashboard/screens/reviews'
 import { INTRO_REPLAY_EVENT } from './intro/DashIntro'
 import { siteUrl } from '@/lib/portal-urls'
 import { Ic, useV6 } from './v6/ui'
+import { useSite } from './v6/site'
 
 /**
  * The end of the dashboard's top bar: the bell and the account button, as
@@ -18,14 +19,25 @@ import { Ic, useV6 } from './v6/ui'
  * site switcher, search and the theme switch; these are the parts that need
  * the signed-in user.
  */
+/** A booking still waiting on the owner, as the bell and the live alert need it. */
+export type NewBooking = { id: string; theme_id: string; name: string; created_at: string }
+
+/** «حجز جديد» / «حجزان جديدان» / «3 حجوزات جديدة» / «11 حجزًا جديدًا» */
+export const bookingsWord = (n: number) => (n === 1 ? 'حجز جديد' : n === 2 ? 'حجزان جديدان' : n <= 10 ? `${n} حجوزات جديدة` : `${n} حجزًا جديدًا`)
+
+/** How often an open dashboard asks for new bookings. */
+const POLL_MS = 45_000
+
 export default function TopTools({
-  user, plan, demo,
+  user, plan, demo, live = 'b',
 }: {
   user: { id: string; email?: string | null; user_metadata?: any } | null
   /** The plan's short name for the pill in the account popover: «Pro». */
   plan?: { label: string; tone: 'ok' | 'acc' | '' } | null
   /** The demo's sample owner: no account behind it, and its rows switch views. */
-  demo?: { name: string; email: string; bell: BellItem[]; go: (page: string) => void }
+  demo?: { name: string; email: string; bell: BellItem[]; go: (page: string) => void; bookings?: NewBooking[]; arrive?: NewBooking }
+  /** SAMPLE ONLY: 'a' bell + emails; 'b' also tells the owner the moment a booking lands. */
+  live?: 'a' | 'b'
 }) {
   const router = useRouter()
   const { pathname, linkTo } = useDashboardPath()
@@ -53,6 +65,62 @@ export default function TopTools({
     if (!user) return
     fetch('/api/notices').then((r) => (r.ok ? r.json() : { notices: [] })).then((d) => setNotices(d.notices || [])).catch(() => {})
   }, [user, pathname])
+
+  // And bookings waiting on the owner, on every site. While the dashboard is
+  // open it asks again every 45 seconds (and when the tab comes back), and a
+  // booking it has not seen before is announced: a toast with «افتح», and
+  // the tab's title counts them while the owner is looking elsewhere.
+  const site = useSite()
+  const nameOf = (id: string) => site?.themes?.find((t) => t.id === id)?.product_name || 'موقعك'
+  const [bks, setBks] = useState<NewBooking[]>(demo?.bookings || [])
+  const seen = useRef<Set<string> | null>(null)
+  const away = useRef(0)
+  const baseTitle = useRef('')
+  const openBooking = useCallback((themeId: string) => {
+    if (demo) { site?.setSiteId(themeId); demo.go('bookings'); return }
+    site?.setSiteId(themeId)
+    router.push(linkTo(`/dashboard/bookings?site=${themeId}`))
+  }, [demo, site, router, linkTo])
+  const take = useCallback((list: NewBooking[]) => {
+    setBks(list)
+    const before = seen.current
+    seen.current = new Set(list.map((b) => b.id))
+    if (!before || live !== 'b') return
+    const fresh = list.filter((b) => !before.has(b.id))
+    if (!fresh.length) return
+    const b = fresh[0]
+    toast(fresh.length === 1 ? `حجز جديد من ${b.name.trim().split(/\s+/)[0]}\n${nameOf(b.theme_id)}` : `${bookingsWord(fresh.length)} وصلت الآن`, { icon: 'cal', go: { label: 'افتح', run: () => openBooking(b.theme_id) } })
+    if (document.hidden) {
+      away.current += fresh.length
+      if (!baseTitle.current) baseTitle.current = document.title.replace(/^\(\d+\) /, '')
+      document.title = `(${away.current}) ${baseTitle.current}`
+    }
+  }, [live, toast, openBooking]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!user || demo) return
+    let dead = false
+    const load = () => {
+      supabase.from('site_bookings').select('id, theme_id, name, created_at')
+        .eq('is_bot', false).eq('status', 'new').order('created_at', { ascending: false }).limit(200)
+        .then(({ data }) => { if (!dead && data) take((data as any[]).map((r) => ({ ...r, id: String(r.id) }))) }, () => {})
+    }
+    load()
+    const t = live === 'b' ? setInterval(() => { if (!document.hidden) load() }, POLL_MS) : undefined
+    const vis = () => {
+      if (document.hidden) return
+      if (baseTitle.current) { document.title = baseTitle.current; baseTitle.current = ''; away.current = 0 }
+      if (live === 'b') load()
+    }
+    document.addEventListener('visibilitychange', vis)
+    return () => { dead = true; clearInterval(t); document.removeEventListener('visibilitychange', vis) }
+  }, [user, demo, pathname, live]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The demo: one booking lands a few seconds after the page opens.
+  useEffect(() => {
+    if (!demo?.arrive || live !== 'b') return
+    take(demo.bookings || [])
+    const t = setTimeout(() => take([demo.arrive!, ...(demo.bookings || [])]), 3500)
+    return () => clearTimeout(t)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function answerYes() {
     if (!handover) return
@@ -92,7 +160,20 @@ export default function TopTools({
     },
   }))
 
-  const bellItems: BellItem[] = demo ? demo.bell : [...handoverItems, ...noticeItems, ...news.map((s) => ({
+  const bySite = new Map<string, NewBooking[]>()
+  for (const b of bks) bySite.set(b.theme_id, [...(bySite.get(b.theme_id) || []), b])
+  const bookingItems: BellItem[] = [...bySite.entries()].map(([id, list]) => ({
+    id: `bk-${id}`,
+    title: list.length === 1 ? `حجز جديد من ${list[0].name}` : `${bookingsWord(list.length)} تنتظر تأكيدك`,
+    site: nameOf(id),
+    when: whenLabel(list[0].created_at, ''),
+    kind: 'booking' as const,
+    ...(demo ? {} : { href: linkTo(`/dashboard/bookings?site=${id}`) }),
+    onOpen: () => site?.setSiteId(id),
+    ...(demo ? { onOpen: () => openBooking(id) } : {}),
+  }))
+
+  const bellItems: BellItem[] = demo ? [...bookingItems, ...demo.bell] : [...handoverItems, ...bookingItems, ...noticeItems, ...news.map((s) => ({
     id: s.id,
     title: s.count === 1 ? 'تقييم جديد من Google' : s.count === 2 ? 'تقييمان جديدان من Google' : `${s.count} تقييمات جديدة من Google`,
     site: s.name,

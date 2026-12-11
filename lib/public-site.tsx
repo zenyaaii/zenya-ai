@@ -270,7 +270,39 @@ export function buildSiteMetadata(theme: PublicTheme, page?: SitePage | null): M
  * `view` selects which page the template renders (home by default). Client
  * nav between pages is wired via PublicSiteRenderer's routing.
  */
-export function PublicSiteBody({ theme, view }: { theme: PublicTheme; view: string }) {
+/**
+ * One of the signed-in owner's own sites, published or not, for the
+ * dashboard's phone (app/preview/frame). The owner check is here, on the
+ * admin client: user_id must be the caller's.
+ */
+export async function lookupOwnTheme(id: string, userId: string): Promise<PublicTheme | null> {
+  if (!id || !userId) return null
+  const a = admin()
+  const { data, error } = await a
+    .from('themes')
+    .select('id, product_name, slug, content, template_type, user_id')
+    .eq('id', id)
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (error || !data) return null
+  const { data: profile } = await a.from('profiles').select('has_hosting, plan').eq('id', userId).maybeSingle()
+  return {
+    id: data.id,
+    product_name: data.product_name,
+    slug: data.slug || '',
+    content: data.content,
+    template_type: data.template_type,
+    user_id: data.user_id,
+    owner_has_hosting: !!profile?.has_hosting || profile?.plan === 'admin',
+    // A still picture: no form is ever opened from it.
+    bookings_enabled: false,
+    custom_domain: null,
+  }
+}
+
+/** still: the owner's picture of the site (app/preview/frame). It counts no
+ *  visit, asks no cookie question and floats no WhatsApp button. */
+export function PublicSiteBody({ theme, view, still = false }: { theme: PublicTheme; view: string; still?: boolean }) {
   const c = theme.content || {}
   const businessType = businessTypeOf(theme)
   const presetId = (typeof c === 'object' && (c as any).style_preset) || undefined
@@ -328,9 +360,9 @@ export function PublicSiteBody({ theme, view }: { theme: PublicTheme; view: stri
         />
       </BookingProvider>
       <MadeWithZenya hide={theme.owner_has_hosting} />
-      {wa && <SiteWhatsApp href={wa} />}
-      <SiteBeacon slug={theme.slug} />
-      {cookiePalette && <SiteCookieBanner palette={cookiePalette} look={businessType === 'services' ? cookieLookOf(nicheOf(c, businessType)) : undefined} />}
+      {wa && !still && <SiteWhatsApp href={wa} />}
+      {!still && <SiteBeacon slug={theme.slug} />}
+      {cookiePalette && !still && <SiteCookieBanner palette={cookiePalette} look={businessType === 'services' ? cookieLookOf(nicheOf(c, businessType)) : undefined} />}
     </>
   )
 }

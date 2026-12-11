@@ -33,10 +33,14 @@ export default function SeoClient({ sites: initial }: { sites: SeoSite[] }) {
   const params = useSearchParams()
   const [sites, setSites] = useState(initial)
   // Back from Google with ?site=…: stay on the site the owner connected from.
-  const [selectedId, setSelectedId] = useState(() => {
-    const want = params.get('site') || ctx?.siteId
-    return initial.some((s) => s.id === want) ? want! : initial[0]?.id ?? ''
-  })
+  // The page works on the site chosen in the switcher, and on no other.
+  // Back from Google with ?site=…, it switches to the site connected from.
+  const [selectedId, setSelectedId] = useState(() => params.get('site') || ctx?.siteId || '')
+  useEffect(() => {
+    const want = params.get('site')
+    if (want && want !== ctx?.siteId && ctx?.themes?.some((t) => t.id === want)) ctx.setSiteId(want)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ctx?.siteId) setSelectedId(ctx.siteId) }, [ctx?.siteId])
   const site = useMemo(() => sites.find((s) => s.id === selectedId) ?? null, [sites, selectedId])
   const [gsc, setGsc] = useState<GscStatus | null>(null)
   const [siteState, setSiteState] = useState<SiteState>('checking')
@@ -147,7 +151,8 @@ export default function SeoClient({ sites: initial }: { sites: SeoSite[] }) {
 
   return (
     <V6Seo
-      sites={sites.map((s) => ({
+      noneFor={!site ? ctx?.themes?.find((t) => t.id === selectedId)?.product_name || undefined : undefined}
+      sites={sites.filter((s) => s.id === selectedId).map((s) => ({
         id: s.id,
         name: s.productName,
         live: s.isPublished,

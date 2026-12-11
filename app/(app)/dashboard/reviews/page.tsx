@@ -30,7 +30,8 @@ export default function ReviewsPage() {
   const router = useRouter()
   const ctx = useSite()
   const [themes, setThemes] = useState<ThemeRow[] | null>(null)
-  const [siteId, setSiteId] = useState('')
+  // The page works on the site chosen in the switcher, and on no other.
+  const siteId = ctx?.siteId || ''
 
   const load = useCallback(async () => {
     const { data: { user } } = await createClient().auth.getUser()
@@ -38,8 +39,9 @@ export default function ReviewsPage() {
     const res = await fetch('/api/themes', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { themes: [] })).catch(() => ({ themes: [] }))
     const list: ThemeRow[] = (res?.themes || []).filter((t: ThemeRow) => hasReviews(businessTypeOf(t)))
     setThemes(list)
-    const wanted = new URLSearchParams(window.location.search).get('site') || ctx?.siteId
-    setSiteId((cur) => cur || (list.find((t) => t.id === wanted) || list[0])?.id || '')
+    // A link that names a site (the home card, an email) switches to it.
+    const wanted = new URLSearchParams(window.location.search).get('site')
+    if (wanted && wanted !== ctx?.siteId && ctx?.themes?.some((t) => t.id === wanted)) ctx.setSiteId(wanted)
   }, [router]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load() }, [load])
@@ -86,11 +88,13 @@ export default function ReviewsPage() {
   if (!themes) return null
 
   const g = view?.google
+  const chosen = ctx?.themes?.find((t) => t.id === siteId)
   return (
     <V6Reviews
-      sites={themes.map((t) => ({ id: t.id, name: t.product_name || 'موقع بلا اسم' }))}
-      siteId={siteId}
-      onSite={(id) => { setSiteId(id); if (ctx && ctx.themes?.some((t) => t.id === id)) ctx.setSiteId(id) }}
+      sites={theme ? [{ id: theme.id, name: theme.product_name || 'موقع بلا اسم' }] : []}
+      siteId={theme ? siteId : ''}
+      onSite={() => {}}
+      noneFor={!theme && chosen ? chosen.product_name || 'موقع بلا اسم' : undefined}
       source={g ? { link: g.link, rating: g.rating, count: g.count, fetched: g.fetched_at ? ago(g.fetched_at) : '' } : null}
       heading={view?.heading || ''}
       reviews={(view?.rows || []).map((r) => ({

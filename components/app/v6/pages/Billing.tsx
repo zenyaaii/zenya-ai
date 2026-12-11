@@ -40,6 +40,8 @@ export type V6BillingProps = {
     id: string | null
   }
   card: { brand: string; last4: string; exp: string; holder: string } | null
+  /** sample only: which card face */
+  cardStyle?: 'a' | 'b' | 'c'
   invoices: V6Invoice[]
   plans: V6Plan[]
   /** Stripe's portal, when the account has a Stripe customer. */
@@ -100,15 +102,18 @@ export default function V6Billing(p: V6BillingProps) {
           <div className="card-h"><h2 className="t-h3">طريقة الدفع</h2></div>
           {p.card ? (
             <>
+              {p.cardStyle ? <CardFace c={p.card} v={p.cardStyle} /> : (
               <div className="ccard" aria-label={`بطاقة ${p.card.brand} تنتهي بـ ${p.card.last4}`}>
                 <span className="brand">{p.card.brand.toUpperCase()}</span>
                 <span className="no num">•••• {p.card.last4}</span>
                 <span className="exp"><span>{p.card.holder}</span><span className="num">{p.card.exp}</span></span>
-              </div>
+              </div>)}
               {p.portal && <button className="btn sm press" style={{ marginTop: 16 }} onClick={p.portal}><Ic n="card" />حدّث البطاقة</button>}
             </>
           ) : (
-            <div className="rows"><div className="r"><span className="tile"><Ic n="card" /></span><span className="tx"><b>لا توجد بطاقة محفوظة</b><span>تُحفظ بطاقتك عند أول اشتراك، في Stripe وحده.</span></span></div></div>
+            p.cardStyle
+              ? <div className="cface none"><Ic n="card" /><b>لا توجد بطاقة محفوظة</b><span>تُحفظ بطاقتك بأمان عند أول اشتراك.</span></div>
+              : <div className="rows"><div className="r"><span className="tile"><Ic n="card" /></span><span className="tx"><b>لا توجد بطاقة محفوظة</b><span>تُحفظ بطاقتك بأمان عند أول اشتراك.</span></span></div></div>
           )}
         </section>
       </div>
@@ -132,7 +137,7 @@ export default function V6Billing(p: V6BillingProps) {
             </tbody>
           </table>
         ) : (
-          <div className="empty"><Ic n="card" /><b>لا فواتير بعد</b><span>تظهر هنا فواتيرك من Stripe بعد أول دفعة.</span></div>
+          <div className="empty"><Ic n="card" /><b>لا فواتير بعد</b></div>
         )}
       </section>
       <h2 className="sec-title rv" id="plansT" ref={plansT} style={{ ...at(6), marginTop: 28 }}>الباقات</h2>
@@ -152,5 +157,31 @@ export default function V6Billing(p: V6BillingProps) {
         })}
       </div>
     </>
+  )
+}
+
+/* ---- the card on file (sample faces) ------------------------------------------- */
+function Mark({ brand }: { brand: string }) {
+  const b = brand.toLowerCase()
+  if (b === 'mastercard') return <svg className="mk" viewBox="0 0 40 24" aria-hidden><circle cx="14" cy="12" r="10" fill="#EB001B" /><circle cx="26" cy="12" r="10" fill="#F79E1B" fillOpacity=".9" /></svg>
+  if (b === 'visa') return <b className="mk visa">VISA</b>
+  if (b === 'amex') return <b className="mk">AMEX</b>
+  return <b className="mk">{brand.toUpperCase()}</b>
+}
+
+function CardFace({ c, v }: { c: { brand: string; last4: string; exp: string; holder: string }; v: 'a' | 'b' | 'c' }) {
+  return (
+    <div className={`cface v-${v}`} aria-label={`بطاقة ${c.brand} تنتهي بـ ${c.last4}`}>
+      {v === 'c' && <span className="wm" aria-hidden>بَ</span>}
+      <div className="top">
+        <svg className="cchip" viewBox="0 0 34 26" aria-hidden><rect x=".5" y=".5" width="33" height="25" rx="5" /><path d="M0 9h11M0 17h11M23 9h11M23 17h11M11 0v26M23 0v26" /></svg>
+        <Mark brand={c.brand} />
+      </div>
+      <span className="no num" dir="ltr"><i>••••</i><i>••••</i><i>••••</i><b>{c.last4}</b></span>
+      <div className="foot" dir="ltr">
+        <span><small>CARD HOLDER</small>{c.holder || '—'}</span>
+        <span><small>EXPIRES</small><span className="num">{c.exp}</span></span>
+      </div>
+    </div>
   )
 }

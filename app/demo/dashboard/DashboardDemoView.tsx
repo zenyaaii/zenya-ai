@@ -80,6 +80,7 @@ export default function DashboardDemoView() {
   const t = useT()
   const [more, setMore] = useState(false)
   const [siteId, setSiteId] = useState('s1')
+  useEffect(() => { const q = sampleQ('site'); if (q) setSiteId(q) }, [])
   /** ?intro opens the dashboard tour, so it can be seen without an account. */
   const [intro, setIntro] = useState(false)
 
@@ -125,7 +126,7 @@ export default function DashboardDemoView() {
           title={pages.find((p) => p.active)?.label || ''}
           home={{ onSelect: () => go('home') }}
           newSite={{ onSelect: () => go('sites') }}
-          sites={frameSites(THEMES, [])}
+          sites={frameSites(THEMES, []).map((x) => ({ ...x, fresh: x.id === 's1' ? 2 : 0 }))}
           siteId={siteId}
           onSite={setSiteId}
           go={go}
@@ -133,10 +134,16 @@ export default function DashboardDemoView() {
             <TopTools
               user={null}
               plan={{ label: 'Pro', tone: 'ok' }}
+              live={(sampleQ('live') as 'a' | 'b' | undefined) || 'a'}
               demo={{
                 name: 'نادية العامري',
                 email: 'nadia@almadina.co',
                 go,
+                bookings: [
+                  { id: '1', theme_id: 's1', name: 'سارة الحمادي', created_at: new Date(Date.now() - 18 * 6e4).toISOString() },
+                  { id: '2', theme_id: 's1', name: 'ليلى منصور', created_at: new Date(Date.now() - 95 * 6e4).toISOString() },
+                ],
+                arrive: { id: '9', theme_id: 's1', name: 'ريم الزعابي', created_at: new Date().toISOString() },
                 bell: [{ id: 'r1', title: 'تقييمان جديدان من Google', site: 'واحة العافية', when: 'اليوم 9:12 ص', onOpen: () => { setSiteId('s3'); go('reviews') } }],
               }}
             />
@@ -151,7 +158,7 @@ export default function DashboardDemoView() {
           {view === 'analytics' && <V6Analytics get={demoAnalyticsGet as AnalyticsGet} demo nav={go} />}
           {view === 'sites' && <SitesView siteId={siteId} setSiteId={setSiteId} go={go} />}
           {view === 'gallery' && <GalleryView />}
-          {view === 'bookings' && <BookingsView go={go} />}
+          {view === 'bookings' && <BookingsView go={go} siteId={siteId} setSiteId={setSiteId} reply={sampleQ('reply') as 'a' | 'b' | undefined} />}
           {view === 'reviews' && <ReviewsView siteId={siteId} setSiteId={setSiteId} />}
           {view === 'seo' && <SeoView siteId={siteId} setSiteId={setSiteId} go={go} />}
           {view === 'domains' && <DomainsView siteId={siteId} />}
@@ -193,6 +200,7 @@ function HomeView({ siteId, go }: { siteId: string; go: (to: string) => void }) 
       updated: UPDATED[s.id] || '', kind: s.kind,
       cover: kind && kind !== 'collective' ? `/theme-previews/phone/${kind}.webp` : null,
       edit: { href: '/demo/editor' }, preview: {},
+      ...demoPhone(s.id),
     },
     newBookings: main ? 2 : 0,
     visitors7: s.live ? week : null,
@@ -216,4 +224,16 @@ function HomeView({ siteId, go }: { siteId: string; go: (to: string) => void }) 
     },
   }
   return <V6Home {...props} />
+}
+
+/* ---- review switches: ?site= picks the site, ?reply= / ?live= (sample) ---- */
+function sampleQ(k: string): string | undefined {
+  if (typeof window === 'undefined') return undefined
+  return new URLSearchParams(window.location.search).get(k) || undefined
+}
+/** Each sample site's real first screen in the home's phone: the template
+ *  demos stand in for the sites (a real account's are /preview/frame/<id>). */
+const DEMO_PEEK: Record<string, string> = { s1: '/demo/restaurant', s3: '/demo/wellness', s4: '/demo/lookbook' }
+function demoPhone(id: string) {
+  return DEMO_PEEK[id] ? { peek: DEMO_PEEK[id] } : {}
 }
