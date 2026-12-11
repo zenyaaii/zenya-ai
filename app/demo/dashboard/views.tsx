@@ -119,7 +119,7 @@ const BOOK: V6Booking[] = [
 
 /** Like the real page: the chosen site's bookings only. The sample's
  *  bookings are all the restaurant's; the lookbook (s4) takes none. */
-export function BookingsView({ go, siteId, setSiteId, reply }: { go: Go; siteId: string; setSiteId: (id: string) => void; reply?: 'a' | 'b' }) {
+export function BookingsView({ go, siteId, setSiteId }: { go: Go; siteId: string; setSiteId: (id: string) => void }) {
   const main = siteId === 's1'
   const list = useMemo(() => (main ? BOOK : []), [main])
   const cur = SITES.find((s) => s.id === siteId) || SITES[0]
@@ -139,8 +139,6 @@ export function BookingsView({ go, siteId, setSiteId, reply }: { go: Go; siteId:
       }}
       undoCreate={async () => true}
       links={{ settings: { onSelect: () => go('settings') } }}
-      reply={reply}
-      sendMail={reply === 'b' ? async () => { await wait(700); return true } : null}
     />
   )
 }

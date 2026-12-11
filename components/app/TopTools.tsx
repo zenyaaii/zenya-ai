@@ -29,15 +29,13 @@ export const bookingsWord = (n: number) => (n === 1 ? 'حجز جديد' : n === 
 const POLL_MS = 45_000
 
 export default function TopTools({
-  user, plan, demo, live = 'b',
+  user, plan, demo,
 }: {
   user: { id: string; email?: string | null; user_metadata?: any } | null
   /** The plan's short name for the pill in the account popover: «Pro». */
   plan?: { label: string; tone: 'ok' | 'acc' | '' } | null
   /** The demo's sample owner: no account behind it, and its rows switch views. */
   demo?: { name: string; email: string; bell: BellItem[]; go: (page: string) => void; bookings?: NewBooking[]; arrive?: NewBooking }
-  /** SAMPLE ONLY: 'a' bell + emails; 'b' also tells the owner the moment a booking lands. */
-  live?: 'a' | 'b'
 }) {
   const router = useRouter()
   const { pathname, linkTo } = useDashboardPath()
@@ -85,7 +83,7 @@ export default function TopTools({
     setBks(list)
     const before = seen.current
     seen.current = new Set(list.map((b) => b.id))
-    if (!before || live !== 'b') return
+    if (!before) return
     const fresh = list.filter((b) => !before.has(b.id))
     if (!fresh.length) return
     const b = fresh[0]
@@ -95,7 +93,7 @@ export default function TopTools({
       if (!baseTitle.current) baseTitle.current = document.title.replace(/^\(\d+\) /, '')
       document.title = `(${away.current}) ${baseTitle.current}`
     }
-  }, [live, toast, openBooking]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [toast, openBooking]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!user || demo) return
     let dead = false
@@ -105,18 +103,18 @@ export default function TopTools({
         .then(({ data }) => { if (!dead && data) take((data as any[]).map((r) => ({ ...r, id: String(r.id) }))) }, () => {})
     }
     load()
-    const t = live === 'b' ? setInterval(() => { if (!document.hidden) load() }, POLL_MS) : undefined
+    const t = setInterval(() => { if (!document.hidden) load() }, POLL_MS)
     const vis = () => {
       if (document.hidden) return
       if (baseTitle.current) { document.title = baseTitle.current; baseTitle.current = ''; away.current = 0 }
-      if (live === 'b') load()
+      load()
     }
     document.addEventListener('visibilitychange', vis)
     return () => { dead = true; clearInterval(t); document.removeEventListener('visibilitychange', vis) }
-  }, [user, demo, pathname, live]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user, demo, pathname]) // eslint-disable-line react-hooks/exhaustive-deps
   // The demo: one booking lands a few seconds after the page opens.
   useEffect(() => {
-    if (!demo?.arrive || live !== 'b') return
+    if (!demo?.arrive) return
     take(demo.bookings || [])
     const t = setTimeout(() => take([demo.arrive!, ...(demo.bookings || [])]), 3500)
     return () => clearTimeout(t)

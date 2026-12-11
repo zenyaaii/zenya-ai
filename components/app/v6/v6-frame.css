@@ -158,11 +158,9 @@ html.dash-dk .v6 .cface.v-b .mk.visa { color: #F4EFE6; }
 .v6 .reply-go .btn { padding-inline: 10px; white-space: nowrap; }
 .v6 .reply-go .btn { justify-content: center; }
 .v6 .reply-go .btn.off { opacity: .45; pointer-events: none; }
-.v6 .reply-fine { margin: -2px 0 0; color: var(--mut); }
 .v6 .reply-call { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; font-size: 14px; font-weight: 700; color: var(--mut); padding: 4px 0; transition: color .2s; }
 .v6 .reply-call svg.i { width: 16px; height: 16px; }
 @media (hover: hover) { .v6 .reply-call:hover { color: var(--ink); } }
-.v6 .sheet .delpick + .reply, .v6 .reply + .delpick { margin-top: 14px; }
 
 /* ---- 13. news in the toast (a booking that just landed) ------------------ */
 .v6 .toast .ok-i.news { background: var(--acc); }
@@ -170,4 +168,4 @@ html.dash-dk .v6 .cface.v-b .mk.visa { color: #F4EFE6; }
 @keyframes v6ring { 0% { transform: rotate(0) } 25% { transform: rotate(-14deg) } 55% { transform: rotate(10deg) } 80% { transform: rotate(-4deg) } 100% { transform: none } }
 @media (prefers-reduced-motion: reduce) { .v6 .toast .ok-i.news svg.i { animation: none; } }
 /* The news toast says who on one line and which site under it. */
-.v6 .toast .ok-i.news ~ .msg { white-space: pre; line-height: 1.45; padding-block: 2px; }
+.v6 .toast .ok-i.news ~ .msg { white-space: pre; line-height: 1.45; padding-block: 2px; flex: none; max-width: calc(100vw - 170px); }

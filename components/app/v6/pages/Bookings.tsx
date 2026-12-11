@@ -56,10 +56,6 @@ export type V6BookingsProps = {
   /** Takes back a booking just made here (its «تراجع»). */
   undoCreate?: (id: string) => Promise<boolean>
   links: { settings: Act }
-  /** SAMPLE ONLY: which reply design the review shows (أ links out, ب also mails from Beynoun). */
-  reply?: 'a' | 'b'
-  /** Sends the visitor an email from Beynoun in the site's name; resolves with success. */
-  sendMail?: ((id: string, text: string, kind: 'reply' | 'confirm' | 'cancel') => Promise<boolean>) | null
 }
 
 const ST: Record<BkStatus, [string, string]> = { new: ['جديد', 'solid-acc'], ok: ['مؤكّد', 'solid-ok'], done: ['منجز', ''], cancel: ['ملغى', 'bad'] }
@@ -94,18 +90,7 @@ export default function V6Bookings(p: V6BookingsProps) {
   }
 
   function sheet(b: V6Booking) {
-    /** Sample ب: tell the visitor by email when the owner confirms or refuses. */
-    const tell = store({ on: !!b.email })
-    const mailNow = p.reply === 'b' && b.email && p.sendMail ? p.sendMail : null
-    const decide = async (st: BkStatus, msg: string, kind: 'confirm' | 'cancel') => {
-      closeSheet()
-      await setStatus(b, st, msg)
-      if (mailNow && tell.get().on) {
-        const ok = await mailNow(b.id, replyText(kind === 'confirm' ? 'ok' : 'full', b), kind)
-        if (!ok) toast('تغيّرت الحالة، لكن البريد لم يُرسل إلى ' + first(b.name) + '.', { ok: false })
-      }
-    }
-    const foot = b.st === 'new' ? <ConfirmFoot onReject={() => decide('cancel', 'تم رفض حجز ' + first(b.name), 'cancel')} onOk={() => decide('ok', 'تم تأكيد حجز ' + first(b.name), 'confirm')} />
+    const foot = b.st === 'new' ? <ConfirmFoot onReject={() => { closeSheet(); setStatus(b, 'cancel', 'تم رفض حجز ' + first(b.name)) }} onOk={() => { closeSheet(); setStatus(b, 'ok', 'تم تأكيد حجز ' + first(b.name)) }} />
       : b.st === 'ok' ? <>
         <button className="btn line press" style={{ color: 'var(--bad)' }} onClick={() => { closeSheet(); setStatus(b, 'cancel', 'تم إلغاء حجز ' + first(b.name)) }}>ألغِ الحجز</button>
         <button className="btn k press" onClick={() => { closeSheet(); setStatus(b, 'done', 'سجّلنا أن ' + first(b.name) + ' حضر') }}><Ic n="check" />حضروا</button>
@@ -127,9 +112,8 @@ export default function V6Bookings(p: V6BookingsProps) {
           </div>
           {b.note && <div className="note">«{b.note}»</div>}
           {b.phone || b.email
-            ? <Reply b={b} sendMail={mailNow} />
+            ? <Reply b={b} />
             : <div className="note">لم يترك {first(b.name)} جوالًا ولا بريدًا، فلا طريقة للرد عليه من هنا.</div>}
-          {mailNow && b.st === 'new' && <Tell st={tell} name={first(b.name)} />}
         </>
       ),
       foot,
@@ -381,11 +365,12 @@ export function replyText(t: Tone, b: V6Booking): string {
   }
 }
 
-function Reply({ b, sendMail }: { b: V6Booking; sendMail: V6BookingsProps['sendMail'] }) {
-  const { toast } = useV6()
+/** Ready replies in the site's voice, sent from the owner's own phone: the
+ *  WhatsApp, SMS or mail app opens with the text written (Anas 12-11: no
+ *  mail from Beynoun for now; that comes with the phone app). */
+function Reply({ b }: { b: V6Booking }) {
   const [tone, setTone] = useState<Tone>(toneFor(b.st))
   const [text, setText] = useState(() => replyText(toneFor(b.st), b))
-  const [busy, setBusy] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
   const pick = (t: Tone) => {
     setTone(t)
@@ -396,13 +381,6 @@ function Reply({ b, sendMail }: { b: V6Booking; sendMail: V6BookingsProps['sendM
   const msg = encodeURIComponent(text.trim())
   const subject = encodeURIComponent('حجزك في ' + b.site)
   const empty = !text.trim()
-  async function mail() {
-    if (!sendMail || busy || empty) return
-    setBusy(true)
-    const ok = await sendMail(b.id, text.trim(), 'reply')
-    setBusy(false)
-    toast(ok ? 'أرسلنا ردّك إلى ' + first(b.name) + ' بالبريد' : 'لم يُرسل البريد. حاول مرة أخرى.', { ok })
-  }
   return (
     <div className="reply">
       <div className="reply-h"><b>ردّ على {first(b.name)}</b><span>اختر ردًّا جاهزًا، وعدّله إن أردت</span></div>
@@ -411,23 +389,10 @@ function Reply({ b, sendMail }: { b: V6Booking; sendMail: V6BookingsProps['sendM
       <div className="reply-go">
         {num && <a className={`btn acc press${empty ? ' off' : ''}`} href={`https://wa.me/${num}?text=${msg}`} target="_blank" rel="noopener noreferrer" aria-disabled={empty}><Ic n="whatsapp" />واتساب</a>}
         {num && <a className={`btn line press${empty ? ' off' : ''}`} href={`sms:${digits(b.phone!)}?&body=${msg}`} aria-disabled={empty}><Ic n="chat" />رسالة نصية</a>}
-        {b.email && (sendMail
-          ? <button className="btn line press" onClick={mail} disabled={busy || empty}><Ic n="mail" />{busy ? 'نرسل…' : 'بريد'}</button>
-          : <a className={`btn line press${empty ? ' off' : ''}`} href={`mailto:${b.email}?subject=${subject}&body=${msg}`} aria-disabled={empty}><Ic n="mail" />بريد</a>)}
+        {b.email && <a className={`btn line press${empty ? ' off' : ''}`} href={`mailto:${b.email}?subject=${subject}&body=${msg}`} aria-disabled={empty}><Ic n="mail" />بريد</a>}
       </div>
-      {b.email && sendMail && <p className="t-micro reply-fine">يصله البريد باسم «{b.site}»، وإذا ردّ عليه يصلك الرد في بريدك.</p>}
       {b.phone && <a className="reply-call" href={`tel:${digits(b.phone)}`}><Ic n="phone" />اتصل على <span className="ltr">{b.phone}</span></a>}
     </div>
-  )
-}
-
-function Tell({ st, name }: { st: Store<{ on: boolean }>; name: string }) {
-  const s = useStore(st)
-  return (
-    <button type="button" role="checkbox" aria-checked={s.on} className={`delpick${s.on ? ' on' : ''}`} onClick={() => st.set({ on: !s.on })}>
-      <span className="box"><Ic n="check" /></span>
-      <span className="tx"><b>أخبر {name} بالبريد</b><span>عند التأكيد أو الرفض نرسل له رسالة جاهزة بقرارك تلقائيًا.</span></span>
-    </button>
   )
 }
 

@@ -134,7 +134,6 @@ export default function DashboardDemoView() {
             <TopTools
               user={null}
               plan={{ label: 'Pro', tone: 'ok' }}
-              live={(sampleQ('live') as 'a' | 'b' | undefined) || 'a'}
               demo={{
                 name: 'نادية العامري',
                 email: 'nadia@almadina.co',
@@ -158,7 +157,7 @@ export default function DashboardDemoView() {
           {view === 'analytics' && <V6Analytics get={demoAnalyticsGet as AnalyticsGet} demo nav={go} />}
           {view === 'sites' && <SitesView siteId={siteId} setSiteId={setSiteId} go={go} />}
           {view === 'gallery' && <GalleryView />}
-          {view === 'bookings' && <BookingsView go={go} siteId={siteId} setSiteId={setSiteId} reply={sampleQ('reply') as 'a' | 'b' | undefined} />}
+          {view === 'bookings' && <BookingsView go={go} siteId={siteId} setSiteId={setSiteId} />}
           {view === 'reviews' && <ReviewsView siteId={siteId} setSiteId={setSiteId} />}
           {view === 'seo' && <SeoView siteId={siteId} setSiteId={setSiteId} go={go} />}
           {view === 'domains' && <DomainsView siteId={siteId} />}
