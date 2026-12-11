@@ -157,3 +157,42 @@ html.dash-dk .v6 .side {
 @media (prefers-reduced-motion: reduce) { .v6 .toast .ok-i.news svg.i { animation: none; } }
 /* The news toast says who on one line and which site under it. */
 .v6 .toast .ok-i.news ~ .msg { white-space: pre; line-height: 1.45; padding-block: 2px; flex: none; max-width: calc(100vw - 170px); }
+
+/* ---- 14. moving between pages (item 10; SAMPLE ?nav=a|b|c, motion.ts) --- */
+/* The view-transition layers hang off <html>, outside .v6, so they cannot see
+   the design's curves. The same three, on the page root that holds a .v6. */
+html:has(.v6){--smooth:linear(0.0000, 0.0166, 0.0585, 0.1163, 0.1831, 0.2539, 0.3252, 0.3947, 0.4607, 0.5223, 0.5791, 0.6307, 0.6773, 0.7190, 0.7560, 0.7888, 0.8176, 0.8429, 0.8649, 0.8841, 0.9007, 0.9151, 0.9275, 0.9382, 0.9474, 0.9553, 0.9620, 0.9678, 0.9727, 0.9769, 0.9804, 0.9835, 0.9860, 0.9882, 0.9901, 0.9916, 0.9930, 0.9941, 0.9950, 0.9958, 0.9965, 0.9970, 0.9975, 0.9979, 0.9983, 0.9985, 0.9988, 1.0000);--spring:linear(0.0000, 0.0200, 0.0721, 0.1458, 0.2326, 0.3257, 0.4199, 0.5113, 0.5971, 0.6756, 0.7457, 0.8070, 0.8594, 0.9033, 0.9393, 0.9680, 0.9904, 1.0073, 1.0194, 1.0275, 1.0325, 1.0349, 1.0353, 1.0343, 1.0322, 1.0295, 1.0263, 1.0230, 1.0197, 1.0165, 1.0135, 1.0108, 1.0084, 1.0063, 1.0046, 1.0031, 1.0019, 1.0009, 1.0002, 0.9996, 0.9992, 0.9990, 0.9988, 0.9988, 0.9988, 0.9988, 0.9989, 1.0000);--out:cubic-bezier(.22,1,.36,1)}
+
+/* b: the card becomes the page. The page grows out of the card one screen tall. */
+html.nm-clip .v6 .page.on{max-height:100dvh;overflow:clip}
+html.nm-morph::view-transition-group(morph){animation-duration:.62s;animation-timing-function:var(--smooth)}
+html.nm-morph::view-transition-old(morph),
+html.nm-morph::view-transition-new(morph){height:100%;width:100%;object-fit:cover;object-position:top;overflow:clip}
+html.nm-morph::view-transition-group(morph){border-radius:24px;overflow:clip}
+html.nm-morph::view-transition-old(morph){animation:nm-fade .16s .1s linear both}
+html.nm-morph::view-transition-new(morph){animation:nm-show .26s .1s linear both}
+@keyframes nm-fade{to{opacity:0}}
+@keyframes nm-show{from{opacity:0}}
+
+/* b: along the side menu the page leaves the way it came. */
+html.nm-down::view-transition-old(page){animation:nm-outUp .26s var(--out) both}
+html.nm-down::view-transition-new(page){animation:nm-inUp .6s var(--smooth) both}
+html.nm-up::view-transition-old(page){animation:nm-outDown .26s var(--out) both}
+html.nm-up::view-transition-new(page){animation:nm-inDown .6s var(--smooth) both}
+@keyframes nm-outUp{to{opacity:0;transform:translateY(-28px)}}
+@keyframes nm-inUp{from{opacity:0;transform:translateY(44px)}}
+@keyframes nm-outDown{to{opacity:0;transform:translateY(28px)}}
+@keyframes nm-inDown{from{opacity:0;transform:translateY(-44px)}}
+
+/* c: layers. Forward slides the new page over from the left (the reading
+   direction's end); Back slides it off to the same side. */
+html.nm-push::view-transition-old(page),html.nm-push::view-transition-new(page),
+html.nm-pop::view-transition-old(page),html.nm-pop::view-transition-new(page){mix-blend-mode:normal}
+html.nm-push::view-transition-new(page){animation:nm-layIn .56s var(--smooth) both;box-shadow:24px 0 60px -30px rgba(22,18,13,.45)}
+html.nm-push::view-transition-old(page){animation:nm-under .56s var(--smooth) both}
+html.nm-pop::view-transition-old(page){z-index:1;animation:nm-layOut .46s var(--out) both}
+html.nm-pop::view-transition-new(page){animation:nm-over .46s var(--out) both}
+@keyframes nm-layIn{from{transform:translateX(-100vw)}}
+@keyframes nm-layOut{to{transform:translateX(-100vw)}}
+@keyframes nm-under{to{transform:scale(.96);opacity:.3}}
+@keyframes nm-over{from{transform:scale(.96);opacity:.3}}

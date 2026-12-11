@@ -19,10 +19,12 @@ import {
   Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react'
 import Link from 'next/link'
+import { flushSync } from 'react-dom'
 import ZenyaMark from '@/components/ZenyaMark'
 import { useDashTheme } from '@/components/app/frame/useDashTheme'
 import { V6_SPRITE, type IconName } from './sprite'
 import { Ic, V6Ctx, reduceMotion, type SheetSpec, type ToastOpts, type V6Api } from './ui'
+import { canTransition, noteTap, tappedRow } from './motion'
 
 export type FramePage = {
   key: string
@@ -111,10 +113,19 @@ export default function Frame({
 }: Props) {
   const { dark, toggle, mode, setMode } = useDashTheme()
   const root = useRef<HTMLDivElement>(null)
+  // Remember what each press landed on, so a sheet or a page can grow out of it.
+  useEffect(() => {
+    const el = root.current
+    if (!el) return
+    el.addEventListener('click', noteTap, true)
+    return () => el.removeEventListener('click', noteTap, true)
+  }, [])
 
   /* ---- sheet ------------------------------------------------------------ */
   const [sheet, setSheet] = useState<SheetSpec | null>(null)
   const [sheetOn, setSheetOn] = useState(false)
+  /** While a sheet grows out of its row, its own slide is off. */
+  const [sheetVt, setSheetVt] = useState(false)
   const sheetEl = useRef<HTMLDivElement>(null)
   const sheetFocus = useRef<HTMLElement | null>(null)
   const sheetRef = useRef<SheetSpec | null>(null)
@@ -164,9 +175,25 @@ export default function Frame({
     closePop(true)
     setPalOn(false)
     sheetFocus.current = document.activeElement as HTMLElement | null
-    setSheet(s)
     if (sheetEl.current) { sheetEl.current.style.transform = ''; const b = sheetEl.current.querySelector('.sh-body'); if (b) b.scrollTop = 0 }
-    setSheetOn(true)
+    // The sheet grows out of the row that opened it (the v6 design's morph).
+    const from = canTransition() ? tappedRow() : null
+    if (from) {
+      from.style.viewTransitionName = 'morph'
+      const d = document as Document & { startViewTransition: (cb: () => void) => { finished: Promise<void> } }
+      d.startViewTransition(() => {
+        from.style.viewTransitionName = ''
+        flushSync(() => { setSheetVt(true); setSheet(s); setSheetOn(true) })
+        if (sheetEl.current) sheetEl.current.style.viewTransitionName = 'morph'
+      }).finished.finally(() => {
+        from.style.viewTransitionName = ''
+        if (sheetEl.current) sheetEl.current.style.viewTransitionName = ''
+        setSheetVt(false)
+      })
+    } else {
+      setSheet(s)
+      setSheetOn(true)
+    }
     document.body.style.overflow = 'hidden'
     setTimeout(() => {
       const sh = sheetEl.current
@@ -467,7 +494,7 @@ export default function Frame({
 
         <div className={`scrim${sheetOn || palOn ? ' on' : ''}`} onClick={() => { setPalOn(false); closeSheet() }} />
         <div
-          ref={sheetEl} className={`sheet${sheetOn ? ' on' : ''}${sheet?.wide ? ' wide' : ''}`}
+          ref={sheetEl} className={`sheet${sheetOn ? ' on' : ''}${sheet?.wide ? ' wide' : ''}${sheetVt ? ' vt' : ''}`}
           role="dialog" aria-modal="true" aria-labelledby="shTitle"
           {...(sheetOn ? {} : { inert: true })}
         >
