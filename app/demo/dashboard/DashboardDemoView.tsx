@@ -25,8 +25,7 @@
  * account. The one outbound link is the marketing apex.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { move, tappedCard } from '@/components/app/v6/motion'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DASHBOARD_CSS } from '@/components/app/dashboard-style'
 import { dashFont } from '@/components/app/dash-font'
 import TopTools from '@/components/app/TopTools'
@@ -47,12 +46,11 @@ import {
 import { GSC_TOTALS, HOME_TODAY, SITES, demoAnalyticsGet, demoTraffic } from './data'
 
 type ViewKey = PageKey
-/** One step in the demo's history: which view, which card opened it, where it was scrolled. */
-type NavEntry = { n: number; view: ViewKey; from: number | null; scroll?: number }
 const VIEWS = Object.keys(PAGE_ROUTE) as ViewKey[]
 
 /** The views are one page, so ?view= gives each one an address. It is read
- *  once on mount; each switch pushes a history entry, so Back walks back. */
+ *  once on mount and written with replaceState: switching views is not a
+ *  navigation, so it should not push history the back button walks through. */
 function viewFromLocation(): ViewKey {
   if (typeof window === 'undefined') return 'home'
   const v = new URLSearchParams(window.location.search).get('view')
@@ -92,45 +90,12 @@ export default function DashboardDemoView() {
     if (new URLSearchParams(window.location.search).has('intro')) setIntro(true)
   }, [])
 
-  /* Moving between views. SAMPLE (item 10): each move is a history entry, so
-   * Back walks back through them and lands where you were; ?nav=a|b|c picks
-   * how the move looks (components/app/v6/motion.ts). */
-  const viewRef = useRef(view)
-  viewRef.current = view
-  const order = useRef<string[]>([])
-  const entry = useRef<NavEntry>({ n: 0, view: 'home', from: null })
-  const dirOf = (a: string, b: string) => Math.sign(order.current.indexOf(b) - order.current.indexOf(a))
-
-  useEffect(() => {
-    const nav = sampleQ('nav')
-    if (nav) document.documentElement.dataset.nav = nav
-    const first: NavEntry = { n: 0, view: viewFromLocation(), from: null }
-    entry.current = first
-    window.history.replaceState({ ...window.history.state, v6nav: first }, '')
-    const onPop = (e: PopStateEvent) => {
-      const st = (e.state?.v6nav as NavEntry | undefined) || { n: 0, view: viewFromLocation(), from: null }
-      const leaving = entry.current
-      const back = st.n < leaving.n
-      entry.current = st
-      setMore(false)
-      move({
-        apply: () => setView(st.view),
-        back,
-        dir: dirOf(viewRef.current, st.view),
-        returnTo: back ? leaving.from : null,
-        scroll: st.scroll || 0,
-      })
-    }
-    window.addEventListener('popstate', onPop)
-    return () => { window.removeEventListener('popstate', onPop); delete document.documentElement.dataset.nav }
-  }, [])
-
   /** 'analytics:search' opens a tab; 'analytics:day1' opens yesterday by hour. */
   const go = useCallback((to: string) => {
     const [v, sub] = to.split(':') as [ViewKey, string | undefined]
     if (!VIEWS.includes(v)) return
+    setView(v)
     setMore(false)
-    if (v === viewRef.current && !sub) { window.scrollTo({ top: 0, behavior: 'smooth' }); return }
     const url = new URL(window.location.href)
     if (v === 'home') url.searchParams.delete('view')
     else url.searchParams.set('view', v)
@@ -141,13 +106,8 @@ export default function DashboardDemoView() {
       if (sub.startsWith('day')) { url.searchParams.set('range', 'day'); url.searchParams.set('back', sub.slice(3) || '0') }
       else url.searchParams.set('tab', sub)
     }
-    const card = tappedCard()
-    // This page keeps where it was scrolled, for Back.
-    window.history.replaceState({ ...window.history.state, v6nav: { ...entry.current, scroll: window.scrollY } }, '')
-    const next: NavEntry = { n: entry.current.n + 1, view: v, from: card ? card.i : null }
-    entry.current = next
-    window.history.pushState({ v6nav: next }, '', url)
-    move({ apply: () => setView(v), dir: dirOf(viewRef.current, v), card })
+    window.history.replaceState(window.history.state, '', url)
+    window.scrollTo(0, 0)
   }, [])
 
   const sites: AccountSites = useMemo(
@@ -155,7 +115,6 @@ export default function DashboardDemoView() {
     [siteId],
   )
   const pages = buildPages(t, view, (k) => ({ onSelect: () => go(k) }), { bookings: siteId === 's1' ? 2 : 0, reviews: siteId === 's3' ? 2 : 0 })
-  order.current = pages.map((p) => p.key)
 
   return (
     <div dir="rtl" className={`zy-app ${dashFont.variable}`}>
