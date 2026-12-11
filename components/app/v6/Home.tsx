@@ -11,7 +11,7 @@
  * asked for them: the «ابدأ من هنا» card and the edit-site tour stop.
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import type { TMetric, TRange, TrafficData } from '@/components/dashboard/screens/traffic'
 import {
@@ -42,6 +42,8 @@ export type V6Site = {
   updated: string
   kind: string
   cover: string | null
+  /** The address that draws this site's first screen for its owner (draft or live): /preview/frame/<id>. */
+  peek?: string | null
   edit: Act
   preview: Act
 }
@@ -185,7 +187,7 @@ function LiveHome({ p, site, now }: { p: V6HomeProps; site: V6Site; now: Date | 
                 {site.url && <button className="btn sm press" onClick={share}><Ic n="share" />شارك</button>}
               </div>
             </div>
-            <Phone site={site} peek />
+            <Phone site={site} />
           </div>
         </article>
         <article className="card lift h-quick rv" style={{ ['--i' as string]: 6 }}>
@@ -370,16 +372,58 @@ function Today({ p, now }: { p: V6HomeProps; now: Date | null }) {
 }
 
 /* ---- the phone picture -------------------------------------------------------------- */
-function Phone({ site, peek, style }: { site: V6Site; peek?: boolean; style?: React.CSSProperties }) {
-  const [on, setOn] = useState(false)
-  useEffect(() => {
-    if (!peek || reduceMotion()) return
-    const a = setTimeout(() => setOn(true), 1400), b = setTimeout(() => setOn(false), 5600)
-    return () => { clearTimeout(a); clearTimeout(b) }
-  }, [peek])
+const PW = 390 // the site renders at a real phone width, then shrinks into the frame
+function Phone({ site, style }: { site: V6Site; style?: React.CSSProperties }) {
+  if (site.peek) return <LivePhone site={site} src={site.peek} style={style} />
+  return <PicPhone site={site} style={style} />
+}
+
+function PicPhone({ site, style }: { site: V6Site; style?: React.CSSProperties }) {
   return site.cover
-    ? <div className={`ph${on ? ' peek' : ''}`} style={style}><img src={site.cover} alt={`صورة موقع ${site.name} على الجوال`} /></div>
+    ? <div className="ph" style={style}><img src={site.cover} alt={`صورة موقع ${site.name} على الجوال`} /></div>
     : <div className="ph blank" style={style} aria-hidden><i /><i /><i /><i /><i /></div>
+}
+
+/** The real site, drawn by the browser at a phone's width and shrunk into
+ *  the frame: as sharp as the site itself, at any screen density. It holds
+ *  still on the first screen (Anas 12-11: a picture of the site, not a
+ *  scroll). Until it has drawn, the frame shows the same placeholder a site
+ *  with no picture shows; then the site fades in over it. */
+function LivePhone({ site, src, style }: { site: V6Site; src: string; style?: React.CSSProperties }) {
+  const box = useRef<HTMLDivElement>(null)
+  const frame = useRef<HTMLIFrameElement>(null)
+  const [k, setK] = useState(0)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const fit = () => setK(el.clientWidth / PW)
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const onLoad = () => {
+    const d = frame.current?.contentDocument
+    if (d) {
+      const st = d.createElement('style')
+      st.textContent = 'html,body{overflow:hidden!important;scrollbar-width:none}html::-webkit-scrollbar{display:none}.zy-cookie,.zy-ck,.ck-ly,[role=dialog][aria-label="ملفات تعريف الارتباط"],nextjs-portal{display:none!important}'
+      d.head.appendChild(st)
+    }
+    setTimeout(() => setReady(true), 350)
+  }
+  return (
+    <div ref={box} className={`ph site${ready ? ' on' : ''}`} style={style}>
+      <span className="ph blank" aria-hidden><i /><i /><i /><i /><i /></span>
+      {k > 0 && (
+        <iframe
+          ref={frame} src={src} onLoad={onLoad} loading="lazy" tabIndex={-1} aria-hidden scrolling="no"
+          title={`موقع ${site.name} على الجوال`}
+          style={{ width: PW, height: `calc(${100 / k}% )`, transform: `scale(${k})` }}
+        />
+      )}
+    </div>
+  )
 }
 
 /* ---- the three small cards ------------------------------------------------------------ */
@@ -424,6 +468,24 @@ function ReviewsCard({ p }: { p: V6HomeProps }) {
   )
 }
 
+/* ---- «بعد النشر»: what a draft's home says about the numbers ----------------
+ * The design's three rows as they were, and one line under them that says
+ * where the numbers will be (Anas 12-11: «نبّهه أنه لما تنشر يظهر لك هنا
+ * أرقام التحليلات», nothing more). */
+function After() {
+  return (
+    <article className="card h-day h-after rv" style={{ ['--i' as string]: 4 }}>
+      <div className="card-h"><h2 className="t-h2">بعد النشر</h2></div>
+      <div className="rows">
+        <div className="r"><span className="tile acc"><Ic n="cal" /></span><span className="tx"><b>الحجوزات</b><span>تصلك هنا فور أن يرسلها الزوار</span></span></div>
+        <div className="r"><span className="tile blue"><Ic n="chart" /></span><span className="tx"><b>الزيارات</b><span>تعرف كم شخصًا زارك ومن أين</span></span></div>
+        <div className="r"><span className="tile warn"><Ic n="star" /></span><span className="tx"><b>التقييمات</b><span>اعرض تقييمات Google في موقعك</span></span></div>
+      </div>
+      <p className="w-hint"><Ic n="chart" />عندما تنشر موقعك، تظهر هنا أرقام زياراته وتحليلاته.</p>
+    </article>
+  )
+}
+
 /* ---- a draft site (the design's homeDraft) ---------------------------------------------- */
 function DraftHome({ p, site, now }: { p: V6HomeProps; site: V6Site; now: Date | null }) {
   const steps = p.launch
@@ -449,14 +511,7 @@ function DraftHome({ p, site, now }: { p: V6HomeProps; site: V6Site; now: Date |
             <A to={site.edit} className="btn press"><Ic n="edit" />أكمل التعديل</A>
           </div>
         </article>
-        <article className="card h-day h-after rv" style={{ ['--i' as string]: 4 }}>
-          <div className="card-h"><h2 className="t-h2">بعد النشر</h2></div>
-          <div className="rows">
-            <div className="r"><span className="tile acc"><Ic n="cal" /></span><span className="tx"><b>الحجوزات</b><span>تصلك هنا فور أن يرسلها الزوار</span></span></div>
-            <div className="r"><span className="tile blue"><Ic n="chart" /></span><span className="tx"><b>الزيارات</b><span>تعرف كم شخصًا زارك ومن أين</span></span></div>
-            <div className="r"><span className="tile warn"><Ic n="star" /></span><span className="tx"><b>التقييمات</b><span>اعرض تقييمات Google في موقعك</span></span></div>
-          </div>
-        </article>
+        <After />
         <article className="card h-site rv" style={{ ['--i' as string]: 5 }}>
           <div className="sitecard">
             <div className="meta">

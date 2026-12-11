@@ -36,6 +36,10 @@ export type V6DomainsProps = {
   /** Published sites a domain can point at. */
   sites: { id: string; name: string }[]
   current: string
+  /** The site chosen in the switcher: the page lists its addresses only. */
+  siteName?: string
+  /** The chosen site is not published yet, so it has no address. */
+  draft?: boolean
   /** true, or where linking a domain gets unlocked. */
   canConnect: true | Act
   isPro: boolean
@@ -144,7 +148,7 @@ export default function V6Domains(p: V6DomainsProps) {
     <>
       <PageHead
         title="النطاقات"
-        sub="اربط نطاقك الخاص بموقعك، وبينون تتكفّل بشهادة الأمان والتجديد."
+        sub={`اربط نطاقك الخاص بـ«${p.siteName || 'موقعك'}»، وبينون تتكفّل بشهادة الأمان والتجديد.`}
         acts={addBtn('btn k press', <><Ic n="plus" />أضف نطاقًا</>, 'own')}
       />
       <section className="card rv" style={{ ...at(3), paddingBlock: 4 }}>
@@ -167,7 +171,9 @@ export default function V6Domains(p: V6DomainsProps) {
               </div>
             </div>
           )
-        }) : <div className="empty"><Ic n="globe" /><b>لا نطاقات بعد</b></div>}
+        }) : p.draft
+          ? <div className="empty"><Ic n="globe" /><b>موقع «{p.siteName}» ما زال مسودة</b><span>انشره أولًا ويحصل على عنوان مجاني دائم، ثم اربط به نطاقك الخاص من هنا.</span></div>
+          : <div className="empty"><Ic n="globe" /><b>لا نطاقات بعد</b></div>}
       </section>
       <h2 className="sec-title rv" style={{ ...at(4), marginTop: 28 }}>كيف يعمل الربط</h2>
       <div className="steps3 rv" style={at(5)}>
@@ -251,7 +257,7 @@ function AddBody({ st, p }: { st: Store<AddState>; p: V6DomainsProps }) {
           <>
             <div className="field"><label htmlFor="dIn">النطاق</label><input className="inp ltr" id="dIn" placeholder="example.com" autoComplete="off" spellCheck={false} style={{ textAlign: 'left' }} autoFocus readOnly={!!s.recs} /></div>
             <div className="field" style={{ marginTop: 14 }}><span className="lab">لأي موقع؟</span>
-              <Seg<string> items={p.sites.map((x) => [x.id, x.name])} value={s.sid} onChange={(v) => st.set({ sid: v })} label="الموقع" />
+              {p.sites.length > 1 && <Seg<string> items={p.sites.map((x) => [x.id, x.name])} value={s.sid} onChange={(v) => st.set({ sid: v })} label="الموقع" />}
             </div>
             <div id="dStep2" ref={step2}>
               {s.recs && <>

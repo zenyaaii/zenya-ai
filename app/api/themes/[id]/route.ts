@@ -158,9 +158,11 @@ export async function DELETE(req: NextRequest, props: { params: Promise<{ id: st
     return NextResponse.json({ error: 'forbidden' }, { status: 403 })
   }
 
-  // Work out which images are safe to delete BEFORE removing the theme.
+  // Work out which images no other site uses BEFORE removing the theme:
+  // deleted now when the owner ticked «احذف صوره معه», else marked to go in
+  // 15 days unless a site uses them again (app/api/cron/gallery-sweep).
   let deletableUrls: string[] = []
-  if (deleteImages) {
+  {
     try {
       const theseUrls = extractImageUrls((existing as any).content)
       if (theseUrls.length > 0) {
@@ -220,6 +222,25 @@ export async function DELETE(req: NextRequest, props: { params: Promise<{ id: st
     }
   }
 
+  // Unticked: start the 15 days. Best effort, like the cleanup above; a
+  // missing column (migration not applied) only means nothing is marked.
+  let markedImages = 0
+  if (!deleteImages && deletableUrls.length > 0) {
+    try {
+      const { data: marked, error: markErr } = await a
+        .from('gallery_images')
+        .update({ orphaned_at: new Date().toISOString() })
+        .eq('user_id', user.id)
+        .in('url', deletableUrls)
+        .is('orphaned_at', null)
+        .select('id')
+      if (markErr) console.error('[/api/themes/[id]] gallery mark failed', markErr)
+      else markedImages = (marked || []).length
+    } catch (e) {
+      console.error('[/api/themes/[id]] gallery mark failed', e)
+    }
+  }
+
   await a.from('activity_logs').insert({
     user_id: user.id,
     event_type: 'theme.deleted',
@@ -229,8 +250,9 @@ export async function DELETE(req: NextRequest, props: { params: Promise<{ id: st
       was_published: !!existing.is_published,
       product_name: existing.product_name,
       deleted_images: deletedImages,
+      images_kept_15_days: markedImages,
     } as any,
   })
 
-  return NextResponse.json({ ok: true, deletedImages })
+  return NextResponse.json({ ok: true, deletedImages, keptImages: markedImages })
 }

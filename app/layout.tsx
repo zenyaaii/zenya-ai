@@ -285,7 +285,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // Customer sites (slug.beynoun.com / custom domains) must NOT carry Beynoun's
   // own brand JSON-LD — that would tell Google their page is about Beynoun.
   // Middleware flags these requests; they inject their own correct schema.
-  const isCustomerSite = hdrs.get('x-zenya-site') === '1' || pathname.startsWith('/s/')
+  // /preview/frame is the owner's picture of their own site (the phone on the
+  // dashboard's home): a customer site too, never a Beynoun page view.
+  const isCustomerSite = hdrs.get('x-zenya-site') === '1' || pathname.startsWith('/s/') || pathname.startsWith('/preview/frame/')
   const shopifyApiKey = process.env.SHOPIFY_API_KEY || ''
 
   // Only the root layout may render <html>, so the document language is decided
@@ -356,7 +358,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         {!isCustomerSite && <CookieConsent />}
         {/* Shake the phone (or the corner button) to report a problem: lands in the admin «الزوار» tab. */}
         {!isCustomerSite && <ShakeReport />}
-        <Analytics />
+        {/* Not inside the dashboard's picture of a site: it is no page view. */}
+        {!pathname.startsWith('/preview/frame/') && <Analytics />}
       </body>
     </html>
   )

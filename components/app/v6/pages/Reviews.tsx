@@ -34,6 +34,8 @@ export type V6ReviewsProps = {
   sites: { id: string; name: string }[]
   siteId: string
   onSite: (id: string) => void
+  /** The chosen site, when its template has no reviews section. */
+  noneFor?: string
   source: { link: string; rating: number | null; count: number | null; fetched: string } | null
   reviews: V6Review[]
   heading: string
@@ -122,7 +124,7 @@ export default function V6Reviews(p: V6ReviewsProps) {
     <>
       <PageHead
         title="التقييمات"
-        sub="اختر التقييمات التي تظهر في موقعك. التغيير يظهر في موقعك خلال دقيقة."
+        sub={`اختر التقييمات التي تظهر في «${p.sites.find((x) => x.id === p.siteId)?.name || 'موقعك'}». التغيير يظهر في موقعك خلال دقيقة.`}
         acts={p.siteId ? <button className="btn k press" onClick={() => form()}><Ic n="plus" />أضف تقييمًا</button> : undefined}
       />
       {p.sites.length > 1 && (
@@ -137,7 +139,9 @@ export default function V6Reviews(p: V6ReviewsProps) {
     return (
       <>
         <PageHead title="التقييمات" sub="اختر التقييمات التي تظهر في موقعك." />
-        <div className="card rv" style={at(3)}><div className="empty"><Ic n="reviews" /><b>لا يوجد عندك موقع فيه قسم تقييمات بعد</b><span>أنشئ موقعًا، وتظهر تقييماته هنا.</span></div></div>
+        <div className="card rv" style={at(3)}><div className="empty"><Ic n="reviews" />{p.noneFor
+          ? <><b>موقع «{p.noneFor}» ليس فيه قسم تقييمات</b><span>قالب هذا الموقع لا يعرض تقييمات. اختر موقعًا آخر من قائمة مواقعك لتعدّل تقييماته.</span></>
+          : <><b>لا يوجد عندك موقع فيه قسم تقييمات بعد</b><span>أنشئ موقعًا، وتظهر تقييماته هنا.</span></>}</div></div>
       </>
     )
   }

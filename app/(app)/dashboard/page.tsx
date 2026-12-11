@@ -13,7 +13,7 @@ import {
   dateAgo, trafficFromDay, trafficFromRange, ymd,
   type TRange, type TrafficData,
 } from '@/components/dashboard/screens/traffic'
-import { businessTypeOf, editUrlFor, templateLabel } from '@/components/dashboard/site-kinds'
+import { SHOPIFY_TYPES, businessTypeOf, editUrlFor, templateLabel } from '@/components/dashboard/site-kinds'
 import { useDashboardPath } from '@/components/app/useDashboardPath'
 
 /**
@@ -235,6 +235,8 @@ export default function DashboardHomePage() {
             updated: when ? `${when.getDate()} ${MONTHS[when.getMonth()]}` : '',
             kind: templateLabel(bt),
             cover: heroImage(t.content),
+            // The real first screen, draft or live, drawn for its owner only.
+            peek: SHOPIFY_TYPES.has(bt) ? null : `/preview/frame/${t.id}`,
             edit: { href: editUrlFor(t.id, bt) },
             preview: { href: url || `/preview/${t.id}`, external: true },
           }

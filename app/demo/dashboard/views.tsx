@@ -73,6 +73,7 @@ export function SitesView({ siteId, setSiteId, go }: { siteId: string; setSiteId
         return null
       }}
       saveHours={async (_id, h) => { await wait(400); setHours(h); return true }}
+      remove={async () => { await wait(600); return false }}
     />
   )
 }
@@ -114,16 +115,23 @@ const BOOK: V6Booking[] = [
   { id: '6', name: 'فهد العتيبي', d: 3, time: '21:15', people: 5, st: 'new', phone: '+971 50 123 4519', note: null },
   { id: '7', name: 'عمر الشريف', d: -1, time: '21:00', people: 2, st: 'done', phone: '+971 50 123 4513', note: null },
   { id: '8', name: 'هدى العتيبي', d: -2, time: '19:30', people: 4, st: 'cancel', phone: '+971 50 123 4514', note: null },
-].map((b) => ({ ...b, email: null, kind: 'حجز طاولة', site: 'مطعم المدينة', st: b.st as V6Booking['st'] }))
+].map((b) => ({ ...b, email: b.id === '1' ? 'sara@example.com' : b.id === '4' ? 'mona@example.com' : null, kind: 'حجز طاولة', site: 'مطعم المدينة', st: b.st as V6Booking['st'] }))
 
-export function BookingsView({ go }: { go: Go }) {
-  const list = useMemo(() => BOOK, [])
+/** Like the real page: the chosen site's bookings only. The sample's
+ *  bookings are all the restaurant's; the lookbook (s4) takes none. */
+export function BookingsView({ go, siteId, setSiteId }: { go: Go; siteId: string; setSiteId: (id: string) => void }) {
+  const main = siteId === 's1'
+  const list = useMemo(() => (main ? BOOK : []), [main])
+  const cur = SITES.find((s) => s.id === siteId) || SITES[0]
   return (
     <V6Bookings
       bookings={list}
       receiving
       setReceiving={async () => { await wait(300); return null }}
-      siteName="مطعم المدينة"
+      siteName={cur.name}
+      takesBookings={siteId !== 's4' && siteId !== 's5' && siteId !== 's2'}
+      others={main ? [] : [{ id: 's1', name: 'مطعم المدينة', fresh: 2 }]}
+      onSite={setSiteId}
       setStatus={async () => { await wait(250); return true }}
       create={async (b) => {
         await wait(400)
@@ -146,8 +154,12 @@ const REVIEWS: V6Review[] = [
 
 export function ReviewsView({ siteId, setSiteId }: { siteId: string; setSiteId: (id: string) => void }) {
   const [rows, setRows] = useState<V6Review[]>(REVIEWS)
-  const sites = SITES.filter((s) => s.id !== 's5').map((s) => ({ id: s.id, name: s.name }))
-  const sid = sites.some((s) => s.id === siteId) ? siteId : 's1'
+  // Like the real page: the chosen site only. Its own template decides
+  // whether it has a reviews section (the lookbook and the Shopify store do not).
+  const cur = SITES.find((s) => s.id === siteId) || SITES[0]
+  const has = cur.id !== 's5' && cur.id !== 's4'
+  const sites = has ? [{ id: cur.id, name: cur.name }] : []
+  const sid = has ? cur.id : ''
   const main = sid === 's1'
   const ordered = (rs: V6Review[]) => [...rs.filter((r) => r.shown), ...rs.filter((r) => !r.shown)]
   return (
@@ -155,6 +167,7 @@ export function ReviewsView({ siteId, setSiteId }: { siteId: string; setSiteId: 
       sites={sites}
       siteId={sid}
       onSite={setSiteId}
+      noneFor={has ? undefined : cur.name}
       source={main ? { link: 'https://maps.app.goo.gl/almadina', rating: 4.7, count: 128, fetched: 'قبل 3 ساعات' } : null}
       reviews={main ? ordered(rows) : []}
       heading="ماذا يقول ضيوفنا"
@@ -184,11 +197,13 @@ export function ReviewsView({ siteId, setSiteId }: { siteId: string; setSiteId: 
 }
 
 export function SeoView({ siteId, setSiteId, go }: { siteId: string; setSiteId: (id: string) => void; go: Go }) {
-  const sites = SITES.filter((s) => s.id !== 's5')
-  const sid = sites.some((s) => s.id === siteId) ? siteId : 's1'
-  const cur = sites.find((s) => s.id === sid)!
+  // Like the real page: the chosen site only.
+  const sites = SITES.filter((s) => s.id !== 's5' && s.id === siteId)
+  const sid = sites[0]?.id || ''
+  const cur = sites[0] || SITES[0]
   return (
     <V6Seo
+      noneFor={sites.length ? undefined : SITES.find((s) => s.id === siteId)?.name}
       sites={sites.map((s) => ({
         id: s.id, name: s.name, live: s.live, url: s.id === 's1' ? 'https://almadina.ae' : 'https://' + (s.host || (SLUG[s.id] || 'name') + '.beynoun.com'),
         auto: { title: `${s.name} | ${s.kind}`, desc: `زوروا ${s.name}. ${s.kind} في دبي. تواصلوا معنا واحجزوا مباشرة من الموقع.`, keywords: [s.name, s.kind] },
@@ -209,20 +224,25 @@ export function SeoView({ siteId, setSiteId, go }: { siteId: string; setSiteId: 
 
 export function DomainsView({ siteId }: { siteId: string }) {
   const { toast } = useV6()
+  const cur = SITES.find((s) => s.id === siteId) || SITES[0]
   const [extra, setExtra] = useState<V6Domain[]>([])
-  const rows: V6Domain[] = [
+  const all: V6Domain[] = [
     { id: 'd1', domain: 'almadina.ae', site: 'مطعم المدينة', state: 'live', renews: '12 مارس 2027' },
     { id: 'd2', domain: 'atlasstudio.app', site: 'أطلس ستوديو', state: 'live', renews: '2 يونيو 2027' },
     { id: 'd3', domain: 'waha-wellness.co', site: 'واحة العافية', state: 'pending_dns' },
     ...extra,
     ...SITES.filter((s) => s.host).map((s) => ({ id: 'free:' + s.id, domain: s.host!, site: s.name, state: 'live' as const, free: true })),
   ]
+  const rows = all.filter((d) => d.site === cur.name) // like the real page: the chosen site only
+  const cur0 = cur
   const recs = [{ type: 'A', name: '@', value: '76.76.21.21' }, { type: 'CNAME', name: 'www', value: 'cname.vercel-dns.com' }]
   return (
     <V6Domains
       domains={rows}
-      sites={SITES.filter((s) => s.live).map((s) => ({ id: s.id, name: s.name }))}
+      sites={SITES.filter((s) => s.live && s.id === siteId).map((s) => ({ id: s.id, name: s.name }))}
       current={siteId}
+      siteName={cur0.name}
+      draft={!cur0.live}
       canConnect
       isPro
       connect={async (sid, domain) => {

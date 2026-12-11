@@ -48,6 +48,8 @@ export type FrameSite = {
   /** The address people visit, without https:// */
   host: string | null
   cover: string | null
+  /** New bookings waiting on this site. */
+  fresh?: number
 }
 
 type Target = { href?: string; onSelect?: () => void }
@@ -85,11 +87,13 @@ function To({ to, className, children, onDone, ...rest }: { to: Target; classNam
   return <button type="button" className={className} onClick={() => { to.onSelect?.(); onDone?.() }} {...rest}>{children}</button>
 }
 
-const SWEDGE = (s: FrameSite, full: boolean) => {
+/** elsewhere: another of the owner's sites has new bookings waiting. */
+const SWEDGE = (s: FrameSite, full: boolean, elsewhere = 0) => {
   const th = s.cover ? <img src={s.cover} alt="" /> : s.name[0]
+  const flag = elsewhere > 0 && <span className="sw-flag" aria-hidden />
   return full ? (
     <>
-      <span className="thumb">{th}</span>
+      <span className="thumb">{th}</span>{flag}
       <span className="trunc" style={{ flex: 1 }}>
         <b className="trunc">{s.name}</b>
         <small><span className={`dot ${s.live ? 'ok' : 'warn'}`} />{s.live ? 'منشور' : 'مسودة'}</small>
@@ -97,7 +101,7 @@ const SWEDGE = (s: FrameSite, full: boolean) => {
       <Ic n="chevd" className="chev" />
     </>
   ) : (
-    <><span className="thumb">{th}</span><span className="trunc">{s.name}</span><Ic n="chevd" /></>
+    <><span className="thumb">{th}</span>{flag}<span className="trunc">{s.name}</span><Ic n="chevd" /></>
   )
 }
 
@@ -150,7 +154,7 @@ export default function Frame({
     setTstOn(false)
     requestAnimationFrame(() => setTstOn(true))
     clearTimeout(tstTimer.current)
-    tstTimer.current = setTimeout(() => setTstOn(false), o.undo ? 5000 : 2400)
+    tstTimer.current = setTimeout(() => setTstOn(false), o.go ? 7000 : o.undo ? 5000 : 2400)
   }, [])
 
   /* ---- search ----------------------------------------------------------- */
@@ -329,6 +333,7 @@ export default function Frame({
 
   /* ---- site switcher ------------------------------------------------------- */
   const site = sites.find((s) => s.id === siteId) || null
+  const elsewhere = sites.reduce((n, s) => n + (s.id === siteId ? 0 : s.fresh || 0), 0)
   const siteMenu = (anchor: HTMLElement) => openPop(anchor, (
     <>
       <h4>مواقعك</h4>
@@ -339,7 +344,10 @@ export default function Frame({
         }}>
           <span className={`tile ${s.live ? 'ok' : 'warn'}`}><Ic n={s.live ? 'globe' : 'edit'} /></span>
           <span className="tx"><b>{s.name}</b><span>{s.live ? s.host : 'مسودة · غير منشور بعد'}</span></span>
-          {s.id === siteId && <span className="end"><Ic n="check" /></span>}
+          {(s.id === siteId || !!s.fresh) && <span className="end">
+            {!!s.fresh && <span className="count num" title={s.fresh === 1 ? 'حجز جديد' : `${s.fresh} حجوزات جديدة`}>{s.fresh}</span>}
+            {s.id === siteId && <Ic n="check" />}
+          </span>}
         </button>
       ))}
       <hr />
@@ -394,7 +402,7 @@ export default function Frame({
           <To to={home} className="logo" aria-label="بينون، الرئيسية">{logo}</To>
           {site && (
             <div style={{ marginTop: 14 }}>
-              <button className="sw press" aria-haspopup="true" aria-expanded="false" aria-label={'الموقع الحالي: ' + site.name} onClick={(e) => siteMenu(e.currentTarget)}>{SWEDGE(site, true)}</button>
+              <button className="sw press" aria-haspopup="true" aria-expanded="false" aria-label={'الموقع الحالي: ' + site.name + (elsewhere ? ` · ${elsewhere} حجوزات جديدة في مواقعك الأخرى` : '')} onClick={(e) => siteMenu(e.currentTarget)}>{SWEDGE(site, true, elsewhere)}</button>
             </div>
           )}
           <div className="side-scroll">
@@ -417,7 +425,7 @@ export default function Frame({
             <header className={`top${scrolled ? ' scrolled' : ''}`}>
               <To to={home} className="logo" aria-label="بينون، الرئيسية">{logo}</To>
               {site && (
-                <button className="hsw press" aria-haspopup="true" aria-expanded="false" aria-label={'الموقع الحالي: ' + site.name} data-tour="new-site" onClick={(e) => siteMenu(e.currentTarget)}>{SWEDGE(site, false)}</button>
+                <button className="hsw press" aria-haspopup="true" aria-expanded="false" aria-label={'الموقع الحالي: ' + site.name + (elsewhere ? ` · ${elsewhere} حجوزات جديدة في مواقعك الأخرى` : '')} data-tour="new-site" onClick={(e) => siteMenu(e.currentTarget)}>{SWEDGE(site, false, elsewhere)}</button>
               )}
               <span className="ttl" aria-hidden>{title}</span>
               <div className="tools">
@@ -461,7 +469,7 @@ export default function Frame({
         <div
           ref={sheetEl} className={`sheet${sheetOn ? ' on' : ''}${sheet?.wide ? ' wide' : ''}`}
           role="dialog" aria-modal="true" aria-labelledby="shTitle"
-          {...(sheetOn ? {} : { inert: '' as unknown as boolean })}
+          {...(sheetOn ? {} : { inert: true })}
         >
           <div className="grab" {...dragProps}><i /></div>
           <div className="sh-head" {...dragProps}>
@@ -488,9 +496,10 @@ export default function Frame({
         <div className={`toast${tstOn ? ' on' : ''}`} role="status" aria-live="polite">
           {tst && (
             <Fragment key={tst.n}>
-              {tst.o.ok !== false && <span className="ok-i"><Ic n="check" /></span>}
+              {tst.o.ok !== false && <span className={`ok-i${tst.o.icon && tst.o.icon !== 'check' ? ' news' : ''}`}><Ic n={tst.o.icon || 'check'} /></span>}
               <span className="msg">{tst.msg}</span>
               {tst.o.undo && <button type="button" onClick={() => { tst.o.undo!(); setTstOn(false); setTimeout(() => toast('تم التراجع'), 260) }}>تراجع</button>}
+              {tst.o.go && <button type="button" onClick={() => { setTstOn(false); tst.o.go!.run() }}>{tst.o.go.label}</button>}
             </Fragment>
           )}
         </div>
@@ -629,7 +638,7 @@ function Palette({
   }
 
   return (
-    <div className={`pal${on ? ' on' : ''}`} role="dialog" aria-modal="true" aria-label="ابحث أو اطلب" {...(on ? {} : { inert: '' as unknown as boolean })}>
+    <div className={`pal${on ? ' on' : ''}`} role="dialog" aria-modal="true" aria-label="ابحث أو اطلب" {...(on ? {} : { inert: true })}>
       <div className="in-row">
         <Ic n="search" />
         <input
