@@ -40,8 +40,6 @@ export type V6BillingProps = {
     id: string | null
   }
   card: { brand: string; last4: string; exp: string; holder: string } | null
-  /** sample only: which card face */
-  cardStyle?: 'a' | 'b' | 'c'
   invoices: V6Invoice[]
   plans: V6Plan[]
   /** Stripe's portal, when the account has a Stripe customer. */
@@ -102,18 +100,11 @@ export default function V6Billing(p: V6BillingProps) {
           <div className="card-h"><h2 className="t-h3">طريقة الدفع</h2></div>
           {p.card ? (
             <>
-              {p.cardStyle ? <CardFace c={p.card} v={p.cardStyle} /> : (
-              <div className="ccard" aria-label={`بطاقة ${p.card.brand} تنتهي بـ ${p.card.last4}`}>
-                <span className="brand">{p.card.brand.toUpperCase()}</span>
-                <span className="no num">•••• {p.card.last4}</span>
-                <span className="exp"><span>{p.card.holder}</span><span className="num">{p.card.exp}</span></span>
-              </div>)}
+              <CardFace c={p.card} />
               {p.portal && <button className="btn sm press" style={{ marginTop: 16 }} onClick={p.portal}><Ic n="card" />حدّث البطاقة</button>}
             </>
           ) : (
-            p.cardStyle
-              ? <div className="cface none"><Ic n="card" /><b>لا توجد بطاقة محفوظة</b><span>تُحفظ بطاقتك بأمان عند أول اشتراك.</span></div>
-              : <div className="rows"><div className="r"><span className="tile"><Ic n="card" /></span><span className="tx"><b>لا توجد بطاقة محفوظة</b><span>تُحفظ بطاقتك بأمان عند أول اشتراك.</span></span></div></div>
+            <div className="cface none"><Ic n="card" /><b>لا توجد بطاقة محفوظة</b><span>تُحفظ بطاقتك بأمان عند أول اشتراك.</span></div>
           )}
         </section>
       </div>
@@ -169,10 +160,11 @@ function Mark({ brand }: { brand: string }) {
   return <b className="mk">{brand.toUpperCase()}</b>
 }
 
-function CardFace({ c, v }: { c: { brand: string; last4: string; exp: string; holder: string }; v: 'a' | 'b' | 'c' }) {
+/** The card on file, in paprika with the Beynoun ba (Anas 12-11: «البرتقالي»). */
+function CardFace({ c }: { c: { brand: string; last4: string; exp: string; holder: string } }) {
   return (
-    <div className={`cface v-${v}`} aria-label={`بطاقة ${c.brand} تنتهي بـ ${c.last4}`}>
-      {v === 'c' && <span className="wm" aria-hidden>بَ</span>}
+    <div className="cface" aria-label={`بطاقة ${c.brand} تنتهي بـ ${c.last4}`}>
+      <span className="wm" aria-hidden>بَ</span>
       <div className="top">
         <svg className="cchip" viewBox="0 0 34 26" aria-hidden><rect x=".5" y=".5" width="33" height="25" rx="5" /><path d="M0 9h11M0 17h11M23 9h11M23 17h11M11 0v26M23 0v26" /></svg>
         <Mark brand={c.brand} />

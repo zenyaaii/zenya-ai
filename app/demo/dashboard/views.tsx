@@ -270,7 +270,6 @@ export function BillingView() {
     <V6Billing
       current={{ label: 'Pro نشط', price: '24.99$', per: 'شهريًا', renews: 'يتجدّد تلقائيًا في 14 نوفمبر 2026', on: '14 نوفمبر 2026', inc: V6_PLANS[2].inc, paid: true, id: 'pro' }}
       card={{ brand: 'visa', last4: '4242', exp: '08/28', holder: 'NADIA H.' }}
-      cardStyle={(typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('card') || undefined : undefined) as 'a' | 'b' | 'c' | undefined}
       invoices={INVOICES.map((i) => ({ id: i.id, date: i.date, amount: i.amount, status: i.status, tone: 'ok', pdf: null }))}
       plans={V6_PLANS}
       portal={soon}
