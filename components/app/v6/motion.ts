@@ -1,19 +1,22 @@
 'use client'
 
 /**
- * How the dashboard moves from one page to another (Anas 12-11, item 10).
+ * How the dashboard moves from one page to another (Anas 12-11, item 10:
+ * «take Apple's motion»). The iPhone's own two navigation moves:
  *
- * SAMPLE — three styles, chosen on /demo/dashboard with ?nav=a|b|c:
- *   a  v6 as designed: the page fades and rises in place.
- *   b  the card becomes the page: a tapped card on a page grows into the
- *      next page, and Back shrinks that page into the very same card. Moving
- *      along the side menu slides the page the way the menu runs, and back
- *      the other way.
- *   c  layers: a page opened from a card slides over the one beneath it,
- *      and Back slides it off the same side.
+ *   zoom  a tapped card grows into its page while the page behind it sinks
+ *         back a little and dims; Back shrinks the page into the very same
+ *         card (iOS 18's zoom transition).
+ *   push  a page opened from a card slides in over the one beneath it, which
+ *         drifts a third of the way off and dims; Back slides it off again
+ *         (the navigation stack's push).
  *
- * Every style: Back returns to where you were on the page (scroll), a sheet
- * grows out of the row that opened it, and a menu out of its button.
+ * Both run on Apple's default spring: critically damped, 0.55 s response, no
+ * bounce. Moving between peers (the side menu, the dock) is a short
+ * cross-fade, as switching tabs is on the iPhone. A sheet grows out of the row
+ * that opened it. Back returns to where you were on the page.
+ *
+ * SAMPLE: chosen on /demo/dashboard with ?nav=zoom|push.
  * Nothing moves under prefers-reduced-motion or without View Transitions.
  */
 import { flushSync } from 'react-dom'
@@ -22,10 +25,10 @@ import { reduceMotion } from './ui'
 type VT = { finished: Promise<void>; ready: Promise<void> }
 type VTDoc = Document & { startViewTransition?: (cb: () => void) => VT }
 
-export type NavStyle = 'a' | 'b' | 'c'
+export type NavStyle = 'zoom' | 'push'
 export const navStyle = (): NavStyle => {
   const s = typeof document === 'undefined' ? '' : document.documentElement.dataset.nav
-  return s === 'b' || s === 'c' ? s : 'a'
+  return s === 'push' ? 'push' : 'zoom'
 }
 
 export const canTransition = () =>
@@ -84,7 +87,21 @@ export type Move = {
   scroll?: number
 }
 
-const CLASSES = ['nav-vt', 'nm-morph', 'nm-clip', 'nm-down', 'nm-up', 'nm-push', 'nm-pop']
+const CLASSES = ['nm-fade', 'nm-zoom', 'nm-back', 'nm-push', 'nm-clip']
+
+/**
+ * Turns the page into its own one-screen window onto where it is scrolled,
+ * so a page that is leaving can be carried as one screen (what you see) and
+ * not as its whole length. Nothing on screen moves.
+ */
+function frameAtView(page: HTMLElement) {
+  const y = window.scrollY
+  const top = page.getBoundingClientRect().top + y
+  page.style.height = `calc(100dvh - ${Math.round(top)}px)`
+  page.style.overflow = 'hidden'
+  window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+  page.scrollTop = y
+}
 
 export function move(m: Move) {
   const run = () => {
@@ -94,43 +111,49 @@ export function move(m: Move) {
   if (!canTransition()) { run(); return }
 
   const html = document.documentElement
-  const s = navStyle()
+  html.dataset.nmMoved = ''
   const page = () => document.querySelector<HTMLElement>('.v6 .page.on')
-  const fromCard = m.back ? m.returnTo != null : !!m.card
-  const kind = s === 'b' ? (fromCard ? 'morph' : m.dir ? 'slide' : 'fade')
-    : s === 'c' ? (fromCard ? 'push' : 'fade')
-    : 'fade'
+  const deep = m.back ? m.returnTo != null : !!m.card
+  const kind = !deep ? 'fade' : navStyle()
 
   const named: HTMLElement[] = []
   const name = (el: HTMLElement | null | undefined, n: string) => { if (el) { el.style.viewTransitionName = n; named.push(el) } }
+  const unname = () => { for (const el of named.splice(0)) { el.style.viewTransitionName = ''; el.style.height = ''; el.style.overflow = '' } }
 
   html.classList.remove(...CLASSES)
-  if (kind === 'fade') html.classList.add('nav-vt')
-  if (kind === 'slide') html.classList.add('nav-vt', (m.dir || 0) > 0 ? 'nm-down' : 'nm-up')
-  if (kind === 'push') html.classList.add('nav-vt', m.back ? 'nm-pop' : 'nm-push')
-  if (kind === 'morph') {
-    html.classList.add('nm-morph')
-    if (m.back) name(page(), 'morph')
-    else name(m.card?.el, 'morph')
+  const cur = page()
+  if (kind === 'fade') { html.classList.add('nm-fade'); name(cur, 'page') }
+  else {
+    html.classList.add(kind === 'zoom' ? 'nm-zoom' : 'nm-push')
+    if (m.back) html.classList.add('nm-back')
+    if (cur && m.back) frameAtView(cur)
+    if (kind === 'zoom') {
+      // Forward: the card zooms, the page under it sinks. Back: the page zooms.
+      if (m.back) name(cur, 'zoom')
+      else { name(m.card?.el, 'zoom'); name(cur, 'under') }
+    } else {
+      name(cur, m.back ? 'top' : 'under')
+    }
   }
 
   const t = (document as VTDoc).startViewTransition!(() => {
-    for (const el of named.splice(0)) el.style.viewTransitionName = ''
+    unname()
     run()
-    if (kind === 'morph') {
+    const next = page()
+    if (kind === 'fade') { name(next, 'page'); return }
+    // A page arriving is carried one screen tall; the rest is simply there when the move ends.
+    if (!m.back && next) html.classList.add('nm-clip')
+    if (kind === 'zoom') {
       if (m.back) {
-        const c = cardsOnPage()[m.returnTo as number]
-        if (c) name(c, 'morph')
-      } else {
-        // The page grows out of the card one screen tall; below the fold it
-        // simply is there when the move ends.
-        html.classList.add('nm-clip')
-        name(page(), 'morph')
-      }
+        name(next, 'under')
+        name(cardsOnPage()[m.returnTo as number], 'zoom')
+      } else name(next, 'zoom')
+    } else {
+      name(next, m.back ? 'under' : 'top')
     }
   })
   t.finished.finally(() => {
     html.classList.remove(...CLASSES)
-    for (const el of named.splice(0)) el.style.viewTransitionName = ''
+    unname()
   })
 }
